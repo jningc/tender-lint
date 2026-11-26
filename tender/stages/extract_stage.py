@@ -47,7 +47,7 @@ ROW_TEXT_FIELDS = {
     "feibiao": ("condition",),
     "pingfen": ("item", "score", "standard"),
     "cailiao": ("material",),
-    "kongwei": ("form", "field"),
+    "kongwei": ("form", "note"),
     "shijian": ("name", "when"),
     "hetong": ("item", "content"),
 }

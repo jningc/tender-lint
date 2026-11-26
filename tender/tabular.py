@@ -169,7 +169,11 @@ class Table:
         import html as _html
         esc = _html.escape
         levels = self.header_levels or ([self.header] if self.header else [])
-        parts = ["<table>"]
+        parts = ['<table class="src">']
+        widths = _col_width_pcts(self)
+        if widths:
+            cols = "".join(f'<col style="width:{w:.1f}%">' for w in widths)
+            parts.append(f"  <colgroup>{cols}</colgroup>")
         if levels:
             parts.append("  <thead>")
             for line in _header_html(levels, esc):
@@ -179,19 +183,88 @@ class Table:
         by_row: dict[int, list[dict]] = {}
         for cell in self.cells():
             by_row.setdefault(cell["row"], []).append(cell)
+        _fold_repeated_cells(by_row, len(self.rows))
         for i in range(len(self.rows)):
             tds = []
             for cell in sorted(by_row.get(i, []), key=lambda c: c["col"]):
                 attrs = ""
+                page = cell.get("page")
+                if isinstance(page, int) and page > 0:
+                    attrs += f' data-page="{page}"'
                 if cell["rowspan"] > 1:
                     attrs += f' rowspan="{cell["rowspan"]}"'
                 if cell["colspan"] > 1:
                     attrs += f' colspan="{cell["colspan"]}"'
-                tds.append(f"<td{attrs}>{esc(cell['text'])}</td>")
+                text = esc(cell["text"] or "").replace("\n", "<br>")
+                tds.append(f"<td{attrs}>{text}</td>")
             parts.append("    <tr>" + "".join(tds) + "</tr>")
         parts.append("  </tbody>")
         parts.append("</table>")
         return "\n".join(parts)
+
+
+def _col_width_pcts(table: "Table") -> list[float]:
+    """按每列最长文本分宽度。长文封顶，避免「评审标准」把「序号」挤没。"""
+    if table.col_count <= 0:
+        return []
+    cap = 18
+    weights = []
+    for j in range(table.col_count):
+        longest = 4
+        if j < len(table.header):
+            longest = max(longest, len(_clean(table.header[j])))
+        for row in table.rows:
+            if j >= len(row.cells):
+                continue
+            longest = max(longest, len(_clean(row.own(j))))
+        weights.append(min(longest, cap))
+    total = sum(weights) or 1
+    return [w * 100 / total for w in weights]
+
+
+def _cell_at(by_row: dict[int, list[dict]], row: int, col: int) -> dict | None:
+    for cell in by_row.get(row) or []:
+        if cell["col"] == col:
+            return cell
+    return None
+
+
+def _fold_repeated_cells(by_row: dict[int, list[dict]], n_rows: int) -> None:
+    """上下相邻、文字相同的长格子并成一个 rowspan。
+
+    技术表「技术部分（60分）」在 PDF 里是一格，抽取时每一行都写了一遍，
+    没有 `None` 可用来算 rowspan。短文本（「3分」）不并，避免把相邻同分值并掉。
+    """
+    if n_rows < 2:
+        return
+    cols = set()
+    for cells in by_row.values():
+        for cell in cells:
+            cols.add(cell["col"])
+    for col in sorted(cols):
+        i = 0
+        while i < n_rows:
+            cell = _cell_at(by_row, i, col)
+            if cell is None or cell.get("rowspan", 1) != 1 or cell.get("colspan", 1) != 1:
+                i += 1
+                continue
+            text = (cell.get("text") or "").strip()
+            if len(text) < 8:
+                i += 1
+                continue
+            j = i + 1
+            while j < n_rows:
+                nxt = _cell_at(by_row, j, col)
+                if nxt is None or nxt.get("rowspan", 1) != 1 or nxt.get("colspan", 1) != 1:
+                    break
+                if (nxt.get("text") or "").strip() != text:
+                    break
+                j += 1
+            if j > i + 1:
+                cell["rowspan"] = j - i
+                for k in range(i + 1, j):
+                    by_row[k] = [item for item in by_row.get(k, []) if item["col"] != col]
+            i = j
 
 
 def _header_html(levels: list[list[str]], esc) -> list[str]:

@@ -175,10 +175,11 @@ class CailiaoRow(_Lenient):
 
 
 class KongweiRow(_Lenient):
-    key_fields = ("form", "field")
+    """应交的表或函。只留名称；实质性格式写在 note，不列格子。"""
+
+    key_fields = ("form",)
 
     form: str = ""
-    field: str = ""
     note: str = ""
     refs: list[Ref] = Field(default_factory=list)
 

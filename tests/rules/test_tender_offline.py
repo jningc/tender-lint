@@ -163,15 +163,15 @@ def test_missing_key_with_evidence_kept_as_manual():
 
 
 def test_partial_key_missing_kept_and_noted():
-    """空位表只填了表名、格子空着 → 不丢，降级并写清缺哪个字段。"""
+    """表单只填了名称 → 留下。名称空但还有备注 → 降级并写缺 form。"""
     from tender.tables import KongweiTable
 
     k = KongweiTable.model_validate({"rows": [
-        {"form": "开标一览表"},
-        {"form": None, "field": None, "note": "见格式章"},
+        {"form": "开标一览表", "note": "实质性格式"},
+        {"form": None, "note": "见格式章"},
     ]})
     assert len(k.rows) == 2 and k.dropped == 0
-    assert k.rows[0].note == "缺字段：field"
-    assert k.rows[1].note == "见格式章；缺字段：form、field"
-    assert k.degraded == 2
+    assert k.rows[0].note == "实质性格式"
+    assert k.rows[1].note == "见格式章；缺字段：form"
+    assert k.degraded == 1
 

@@ -83,7 +83,7 @@ def run(pdf_path, reuse_index: bool = True) -> tuple[ParsedDoc, TenderIndex, lis
         _emit("parse", "done", f"{n_pages} 页（复用索引）", page_count=n_pages)
         _emit("sections", "done", f"{len(sections)} 章", sections=sections)
         # 复用时索引已在，正文此时才对前端可见（与全量「index done」对齐）
-        _emit("index", "done", "索引已复用", page_texts=page_texts)
+        _emit("index", "done", "索引已复用", page_texts=page_texts, index=index)
     else:
         _emit("parse", "running", "按页抽文字和块坐标")
         pages = parse_pdf(pdf_path)
@@ -161,7 +161,7 @@ def run(pdf_path, reuse_index: bool = True) -> tuple[ParsedDoc, TenderIndex, lis
         # 索引目录会 rmtree 重建，正文必须在建库之后再写；前端也只在此时拿到 page_texts
         save_page_texts(pdf_path, pages)
         n_pages = len(pages)
-        _emit("index", "done", "索引建完", page_texts=page_texts)
+        _emit("index", "done", "索引建完", page_texts=page_texts, index=index)
 
     doc = ParsedDoc(
         pdf=str(Path(pdf_path).resolve()),
