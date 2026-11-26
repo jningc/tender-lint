@@ -367,40 +367,64 @@
     font-family: -apple-system, "PingFang SC", sans-serif;
     font-size: 11px; color: #646a73; margin: 6px 0 0;
   }
-  .page {
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-    padding: 18px 22px;
-    margin-bottom: 12px;
-    font-family: "Songti SC", "SimSun", serif;
-    line-height: 1.9;
-    font-size: 13px;
+  /* 解析页外框与左侧 pdf-page 同宽，纸面固定 A4 */
+  .text-page {
+    position: relative;
+    margin: 0 0 12px;
   }
-  .page .meta {
+  .text-page .meta {
+    position: absolute;
+    z-index: 1;
+    left: 7%;
+    right: 7%;
+    top: 1.6%;
     font-family: -apple-system, "PingFang SC", sans-serif;
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 2.2cqw;
+    line-height: 1.3;
     color: #8f959e;
     border-bottom: 1px dashed #e5e6eb;
-    padding-bottom: 6px;
-    margin-bottom: 10px;
+    padding-bottom: 2px;
+    pointer-events: none;
+  }
+  .page {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 210 / 297;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+    overflow: hidden;
+    container-type: inline-size;
+    font-family: "Songti SC", "SimSun", serif;
+    color: #222;
+  }
+  .page .fit {
+    position: absolute;
+    left: 7%;
+    right: 7%;
+    top: 6.2%;
+    bottom: 4%;
+    overflow: hidden;
   }
   .page .body {
     white-space: pre-wrap;
     word-break: break-word;
+    /* 约等于同宽原件上的正文字号 */
+    font-size: 2.15cqw;
+    line-height: 1.45;
   }
-  .page mark { background: #fff1b8; padding: 0 2px; }
+  .page mark { background: #fff1b8; padding: 0 1px; }
   .page mark.focus {
     background: #ffe58f;
   }
   .excerpt-hit {
-    margin-bottom: 8px;
-    padding: 6px 8px;
+    margin-bottom: 0.4em;
+    padding: 0.3em 0.45em;
     background: #fffbe6;
     border-left: 3px solid #faad14;
-    font-size: 12px;
-    line-height: 1.55;
+    font-size: inherit;
+    line-height: inherit;
   }
   .sec-bar {
     font-family: -apple-system, "PingFang SC", sans-serif;
@@ -833,6 +857,23 @@
   .tag.must { background: #fee4e2; color: var(--danger); }
   .tag.check { background: #fef0c7; color: var(--warn); }
   .tag.other { background: #e8eef5; color: #344054; }
+  .tag.skip { background: #e6eef6; color: #3d5a80; }
+  .fmt {
+    font-size: 11px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    padding: 0 4px;
+    margin-left: 6px;
+  }
+  .fmt.sub { border-color: #c9a27a; color: #7a4e22; background: #f7eee4; }
+  details.block.appendix { border-style: dashed; }
+  .matter {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+  }
+  .matter .slot dt { font-size: 11px; color: var(--muted); margin: 0; }
+  .matter .slot dd { margin: 0; font-weight: 600; }
 
   .ref {
     font-variant-numeric: tabular-nums;
@@ -1086,6 +1127,7 @@
   }
   .report nav.toc a {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 4px;
     padding: 3px 2px;
@@ -1095,10 +1137,11 @@
     font-size: 12px;
     min-width: 0;
   }
-  .report nav.toc a .nm { color: var(--ink); font-size: 12px; }
+  .report nav.toc a .nm { color: var(--ink); font-size: 12px; white-space: nowrap; }
   .report nav.toc a .n { font-weight: 700; font-variant-numeric: tabular-nums; }
   .report nav.toc a .flag {
-    margin-left: auto;
+    flex-basis: 100%;
+    margin-left: 0;
     color: var(--danger);
     font-style: normal;
     font-size: 11px;
@@ -1111,13 +1154,169 @@
   .report tbody tr.selected { outline: 2px solid #0b6e4f; outline-offset: -2px; }
   .report .ref[data-page] { cursor: pointer; text-decoration: underline dotted; }
   .report .ref[data-page]:hover { color: #0b6e4f; }
+  .report .block-title { min-width: 0; }
+  .report .axis-tag {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: #0e4d4a;
+    margin-bottom: 2px;
+  }
+  .report .block-head h2 { white-space: nowrap; }
+  .report table.rows { border: 0; background: transparent; }
+  .report table.rows th {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: transparent;
+  }
+  .report .src-wrap { overflow-x: auto; margin-top: 8px; }
+  .report .src-cap {
+    margin: 12px 0 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  /* 原表不用 .src：那个类是引用色 + 不换行，会把整张表拉成一条 */
+  .report table.src {
+    width: 100%;
+    min-width: 520px;
+    border-collapse: collapse;
+    background: #fff;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink);
+    white-space: normal;
+    table-layout: fixed;
+  }
+  .report table.src th,
+  .report table.src td {
+    border: 1px solid #b7c4bc;
+    padding: 4px 6px;
+    vertical-align: top;
+    text-align: left;
+    background: #fff;
+    color: var(--ink);
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    position: static;
+  }
+  .report table.src th {
+    background: #e8efe9;
+    font-weight: 600;
+    text-align: center;
+    color: #24312b;
+  }
+  .report table.src td[data-page] { cursor: pointer; }
+  .report table.src td[data-page]:hover { background: #f3faf6; }
+  .report details.group {
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fbfcfb;
+  }
+  .report details.group > summary.group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 10px;
+    cursor: pointer;
+    list-style: none;
+    background: #e8efe9;
+    color: #0e4d4a;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .report details.group > summary.group-head::-webkit-details-marker { display: none; }
+  .report details.group > summary.group-head::marker { content: ""; }
+  .report details.group > summary.group-head .hint {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .report details.group > summary.group-head::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: translateY(-2px) rotate(45deg);
+    flex: none;
+  }
+  .report details.group[open] > summary.group-head {
+    border-bottom: 1px solid var(--line);
+  }
+  .report details.group[open] > summary.group-head::after {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .report details.group:not([open]) > .group-body { display: none; }
+  .report details.group .group-body { padding: 0 4px 6px; }
+  .report .verdict-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 4px 2px;
+  }
+  .report .vf {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 99px;
+    font-size: 11px;
+    line-height: 1.6;
+    padding: 0 8px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .report .vf b { font-weight: 600; margin-left: 2px; }
+  .report .vf.on { color: #0e4d4a; border-color: #8fbfa8; background: #e7f3ec; }
+  .report .vf.on[data-status="bad"] { color: #a33b2c; border-color: #e3b2aa; background: #f8e8e5; }
+  .report .vf.on[data-status="ok"] { color: #1f6b45; border-color: #9dceb4; background: #e5f3eb; }
+  .report .vf.on[data-status="check"],
+  .report .vf.on[data-status="info"] { color: #8a6a1f; border-color: #e2d3a4; background: #f5efd8; }
+  .report .vf.on[data-status="skip"] { color: #3d5a80; border-color: #b7c7dc; background: #e6eef6; }
+  .report .filter-empty { margin: 6px 8px; font-size: 12px; }
+  .report tr.hit { cursor: pointer; }
+  .report tr.hit.selected td { background: #f3faf6; }
+  .report .cond { font-weight: 500; }
+  .report .note { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .report .pages { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .report .v {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+  .report .v-fail { color: #a33b2c; background: #f8e8e5; }
+  .report .v-pass { color: #1f6b45; background: #e5f3eb; }
+  .report .v-wait { color: #8a6a1f; background: #f5efd8; }
+  .report .v-skip { color: #3d5a80; background: #e6eef6; }
+  .report .badge {
+    font-size: 11px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    padding: 0 4px;
+    margin-left: 6px;
+  }
+  .report .badge.sub { border-color: #c9a27a; color: #7a4e22; background: #f7eee4; }
+  .report .card-summary { margin: 0; }
+  .report .card-summary h3 { margin: 0 0 8px; font-size: 14px; }
+  .report .slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .report .slot dt { font-size: 11px; color: var(--muted); margin: 0; }
+  .report .slot dd { margin: 0; font-weight: 600; }
 
 </style>
 </head>
 <body>
 
 <div class="banner">
-  左侧是落地版核对报告（①～⑥），右侧是原件 + 解析文本。点一行或页码跳到对应页；右下角可提问。
+  左侧是核对报告：门槛与废标、应交清单、关键时间、评分标准，合同和事项卡在附录。右侧是原件和解析文本。点一行或页码跳到对应页；右下角可提问。
 </div>
 <div class="job-error" id="job-error"></div>
 
@@ -1238,28 +1437,7 @@
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
 }
-const TAB_DEFS = [
-  { key: "fq", title: "资格检查", table: "feibiao",
-    /* 后端 kind 为「资格」；示意文案里写作「资格门槛」 */
-    filter: function (r) { return r.kind === "资格" || r.kind === "资格门槛"; },
-    cols: ["档", "资格门槛", "出处", "公司情况", "结论"],
-    cells: function (r) { return [tierText(r.tier), r.condition, null, r.company, null]; } },
-  { key: "fb", title: "废标检查", table: "feibiao",
-    filter: function (r) { return r.kind !== "资格" && r.kind !== "资格门槛"; },
-    cols: ["档", "情形", "出处", "公司情况", "结论"],
-    cells: function (r) { return [tierText(r.tier), r.condition, null, r.company, null]; } },
-  { key: "pf", title: "评分标准", table: "pingfen", cols: ["评分项", "分值", "性质", "评分标准", "出处", "公司材料", "预估"],
-    cells: function (r) { return [r.item, r.score, r.nature || "", r.standard, null, r.company, r.estimate]; } },
-  { key: "cl", title: "提交材料", table: "cailiao", cols: ["须提交材料", "出处", "公司情况", "结论"],
-    cells: function (r) { return [r.material, null, r.company, null]; } },
-  { key: "kw", title: "空位对照", table: "kongwei", cols: ["所在表格", "要填的内容", "注意", "出处"],
-    cells: function (r) { return [r.form, r.field, r.note, null]; } },
-  { key: "sj", title: "时间节点", table: "shijian", cols: ["节点", "时间", "说明", "出处"],
-    cells: function (r) { return [r.name, r.when, r.note, null]; } },
-  { key: "ht", title: "合同要点", table: "hetong", cols: ["条款", "内容", "提示", "出处"],
-    cells: function (r) { return [r.item, r.content, r.note, null]; } }
-];
-const TAB_ORDER = ["fq", "fb", "pf", "cl", "kw", "sj", "ht", "ask"];
+const REPORT_KEYS = ["fq", "fb", "cl", "kw", "pf", "sj", "ht"];
 const PRESETS = [
   "投标保证金多少？",
   "能不能联合体投标？",
@@ -1270,13 +1448,15 @@ const STATUS = {
   "满足": ["ok", "满足"],
   "不满足": ["bad", "不满足"],
   "人工看": ["check", "人工看"],
-  "无须提供": ["info", "无须提供"]
+  "无须提供": ["info", "无须提供"],
+  "要交": ["skip", "要交"]
 };
 
 const DATA = {};
-TAB_DEFS.forEach(function (def) {
-  DATA[def.key] = { title: def.title, cols: def.cols, rows: [] };
+REPORT_KEYS.forEach(function (key) {
+  DATA[key] = { rows: [] };
 });
+DATA.matter = null;
 
 let jobId = null;
 let jobStatus = "";
@@ -1324,33 +1504,72 @@ function mapRef(ref) {
   };
 }
 
-function mapRow(def, raw) {
-  const verdict = raw.verdict || "";
+function packRow(raw, cells, verdict) {
+  const known = STATUS[verdict];
   return {
-    star: !!raw.star,
-    tier: raw.tier || "",
-    kind: raw.kind || "",
-    cells: def.cells(raw).map(function (cell) { return cell == null ? "" : String(cell); }),
-    status: STATUS[verdict] ? STATUS[verdict][0] : "",
+    star: !!raw.星标,
+    tier: raw.档 || "",
+    kind: raw.分组 || "",
+    cells: cells.map(function (cell) { return cell == null ? "" : String(cell); }),
+    status: known ? known[0] : "",
     refs: (raw.refs || []).map(mapRef)
   };
 }
 
-function tierText(tier) {
-  if (!tier) return "";
-  const cls = (tier === "必废" || tier === "废标") ? "must"
-            : (tier === "需确认" || tier === "资格") ? "confirm"
-            : (tier === "已满足" || tier === "无须提供") ? "done" : "other";
-  return '<span class="tier tier-' + cls + '">' + esc(tier) + "</span>";
+function minPage(row) {
+  let page = null;
+  (row.refs || []).forEach(function (ref) {
+    const n = Number(ref && ref.page);
+    if (!n) return;
+    if (page == null || n < page) page = n;
+  });
+  return page == null ? 1e9 : page;
 }
 
+function byPage(rows) {
+  /* 同一分组按页码从小到大。没有页码的放最后，同页保持原顺序。 */
+  return rows.map(function (row, index) {
+    const refs = (row.refs || []).slice().sort(function (a, b) {
+      return minPage({ refs: [a] }) - minPage({ refs: [b] });
+    });
+    return { row: Object.assign({}, row, { refs: refs }), index: index };
+  }).sort(function (a, b) {
+    return minPage(a.row) - minPage(b.row) || a.index - b.index;
+  }).map(function (item) { return item.row; });
+}
+
+function fillFromReport(report) {
+  /* 页面只读装配结果。六表原始行仍在 job.tables，不直接铺到导航上。 */
+  report = report || {};
+  const gate = report["门槛与废标"] || {};
+  const list = report["应交清单"] || {};
+  DATA.fq.rows = byPage((gate["资格门槛"] || []).map(function (raw) {
+    return packRow(raw, [raw["档"], raw["条件"], "", raw["备注"], raw["判定"]], raw["判定"]);
+  }));
+  DATA.fb.rows = byPage((gate["废标检查"] || []).map(function (raw) {
+    return packRow(raw, [raw["档"], raw["条件"], "", raw["备注"], raw["判定"]], raw["判定"]);
+  }));
+  DATA.cl.rows = byPage((list["证明文件"] || []).map(function (raw) {
+    return packRow(raw, [raw["名称"], "", raw["备注"], raw["判定"]], raw["判定"]);
+  }));
+  DATA.kw.rows = byPage((list["表单"] || []).map(function (raw) {
+    return packRow(raw, [raw["名称"], raw["格式"], raw["备注"], raw["判定"]], raw["判定"]);
+  }));
+  DATA.sj.rows = byPage((report["关键时间"] || []).map(function (raw) {
+    return packRow(raw, [raw["节点"], raw["时间"], raw["备注"], ""], "");
+  }));
+  DATA.pf.rows = byPage((report["评分标准"] || []).map(function (raw) {
+    return packRow(raw, [raw["分项"], raw["分值"], raw["性质"], raw["标准"], "", raw["备注"], raw["预估"]], "");
+  }));
+  DATA.scoreSheets = report["评分表"] || [];
+  DATA.ht.rows = byPage((report["中标后合同"] || []).map(function (raw) {
+    return packRow(raw, [raw["项"], raw["内容"], raw["备注"], ""], "");
+  }));
+  DATA.matter = report["事项卡"] || null;
+}
 
 function fillTables(job) {
-  TAB_DEFS.forEach(function (def) {
-    let rows = (job.tables && job.tables[def.table]) || [];
-    if (def.filter) rows = rows.filter(def.filter);
-    DATA[def.key].rows = rows.map(function (raw) { return mapRow(def, raw); });
-  });
+  fillFromReport(job.report);
 }
 
 function renderSteps(stages) {
@@ -1367,7 +1586,7 @@ function renderSteps(stages) {
 }
 
 function hasLiveRows() {
-  return TAB_DEFS.some(function (def) { return (DATA[def.key].rows || []).length > 0; });
+  return REPORT_KEYS.some(function (key) { return (DATA[key].rows || []).length > 0; });
 }
 
 function statusToTag(status, verdictText) {
@@ -1383,6 +1602,7 @@ function tagHtml(status) {
   if (status === "ok") return '<span class="tag ok">满足</span>';
   if (status === "check") return '<span class="tag pending">待确认</span>';
   if (status === "info") return '<span class="tag neutral">无须提供</span>';
+  if (status === "skip") return '<span class="tag skip">要交</span>';
   return "";
 }
 
@@ -1422,6 +1642,12 @@ function bindReportClicks() {
   if (!root || root.dataset.bound === "1") return;
   root.dataset.bound = "1";
   root.addEventListener("click", function (event) {
+    const vf = event.target.closest(".vf");
+    if (vf) {
+      event.preventDefault();
+      applyVerdictFilter(vf);
+      return;
+    }
     const jump = event.target.closest("a[href^='#s']");
     if (jump) {
       const box = document.getElementById(jump.getAttribute("href").slice(1));
@@ -1469,17 +1695,18 @@ function buildHero() {
   const fb = (DATA.fb && DATA.fb.rows) || [];
   const fq = (DATA.fq && DATA.fq.rows) || [];
   const all = fb.concat(fq);
-  const must = all.filter(function (r) {
-    return r.tier === "必废" || (r.kind === "废标" && r.status === "bad");
+  const must = fb.filter(function (r) {
+    return r.tier === "必废" || r.status === "bad";
   });
   const qualifyFail = fq.filter(function (r) {
-    return r.status === "bad" || r.tier === "必废";
+    return r.status === "bad";
   });
   const confirm = all.filter(function (r) {
     return r.tier === "需确认" || r.status === "check";
   });
   const sj = (DATA.sj && DATA.sj.rows) || [];
   const cl = (DATA.cl && DATA.cl.rows) || [];
+  const kw = (DATA.kw && DATA.kw.rows) || [];
   const pf = (DATA.pf && DATA.pf.rows) || [];
   const ht = (DATA.ht && DATA.ht.rows) || [];
   const dlRow = sj.find(function (r) { return (r.cells[0] || "").indexOf("截止") >= 0; });
@@ -1487,306 +1714,251 @@ function buildHero() {
   const top = [];
   if (dl) top.push('<span class="deadline">截止 ' + esc(dl) + "</span>");
   if (confirm.length) top.push('<span class="pill warn"><b>' + confirm.length + "</b> 需确认</span>");
+  const gateFlag = [];
+  if (qualifyFail.length) gateFlag.push("不满足 " + qualifyFail.length);
+  if (must.length) gateFlag.push("必废 " + must.length);
   return (
     '<header class="hero">' +
       (top.length ? '<div class="hero-top">' + top.join("") + "</div>" : "") +
       '<nav class="toc">' +
-        tocLink("#s1", "资格检查", fq.length, qualifyFail.length ? "不满足 " + qualifyFail.length : "") +
-        tocLink("#s2", "废标检查", fb.length, must.length ? "必废 " + must.length : "") +
-        tocLink("#s3", "提交材料", cl.length, "") +
-        tocLink("#s4", "评分标准", pf.length, "") +
-        tocLink("#s5", "时间节点", sj.length, "") +
-        tocLink("#s6", "合同要点", ht.length, "") +
+        tocLink("#s1", "门槛与废标", fq.length + fb.length, gateFlag.join(" · ")) +
+        tocLink("#s2", "应交清单", cl.length + kw.length, "") +
+        tocLink("#s3", "关键时间", sj.length, "") +
+        tocLink("#s4", "评分标准", (DATA.scoreSheets || []).length || pf.length, "") +
+        tocLink("#s5", "中标后合同", ht.length, "") +
+        tocLink("#s6", "事项卡", DATA.matter ? 1 : 0, "") +
       "</nav></header>"
   );
 }
 
-function sectionBlock(id, num, title, hint, body) {
-  return '<details class="block" id="' + id + '">' +
-    '<summary class="block-head"><span class="num">' + num + "</span><h2>" + title +
-    '</h2><span class="hint">' + hint + "</span></summary>" +
+function sectionBlock(id, title, hint, body, extra, axis) {
+  const tag = axis ? '<div class="axis-tag">' + esc(axis) + "</div>" : "";
+  return '<details class="block' + (extra ? " " + extra : "") + '" id="' + id + '" open>' +
+    '<summary class="block-head"><div class="block-title">' + tag + "<h2>" + title +
+    '</h2></div><span class="hint">' + hint + "</span></summary>" +
     '<div class="block-body">' + body + "</div></details>";
-}
-
-function tableOpen(headers) {
-  return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
-    "</tr></thead><tbody>";
-}
-
-function railClass(row) {
-  if (row.status === "bad" || row.tier === "必废" || row.tier === "废标") return "bad";
-  if (row.status === "ok") return "ok";
-  if (row.status === "check" || row.tier === "需确认") return "warn";
-  return "";
-}
-
-function statusWord(status) {
-  if (status === "bad") return "不满足";
-  if (status === "ok") return "满足";
-  if (status === "check") return "待确认";
-  if (status === "info") return "无须提供";
-  return "未判定";
-}
-
-function materialWord(status) {
-  if (status === "bad") return "缺";
-  if (status === "ok") return "有";
-  if (status === "check") return "待确认";
-  if (status === "info") return "无须提供";
-  return "待确认";
-}
-
-function starHtml(row) {
-  return row.star ? '<span class="star">★</span>' : "";
 }
 
 function selClass(key) {
   return key === selectedKey ? " selected" : "";
 }
 
-/* 同一张表的多个空位合成一条，只留表名和页码 */
-function groupForms(rows) {
-  const groups = [];
-  const byName = {};
-  rows.forEach(function (row, index) {
-    const name = (row.cells[0] || "").replace(/\s+/g, " ").trim();
-    if (!name) return;
-    if (!byName[name]) {
-      byName[name] = { name: name, indexes: [], refs: [] };
-      groups.push(byName[name]);
-    }
-    const group = byName[name];
-    group.indexes.push(index);
-    (row.refs || []).forEach(function (ref) {
-      const id = String(ref.page == null ? "" : ref.page);
-      if (!id || group.refs.some(function (old) { return String(old.page) === id; })) return;
-      group.refs.push(ref);
-    });
-  });
-  return groups;
-}
-
-function pageOnly(refs) {
-  if (!refs || !refs.length) return '<span class="muted">无页码</span>';
-  return refs.map(function (ref) {
-    return '<span class="ref" data-page="' + esc(ref.page) + '">p' + esc(ref.page) + "</span>";
-  }).join(" ");
-}
-
 function mergedRefs(el, tableKey, row) {
-  const merge = el.getAttribute("data-merge");
-  if (!merge) return row.refs;
-  const refs = [];
-  const seen = {};
-  merge.split(",").forEach(function (index) {
-    const item = DATA[tableKey] && DATA[tableKey].rows[Number(index)];
-    (item && item.refs || []).forEach(function (ref) {
-      const id = String(ref.page == null ? "" : ref.page);
-      if (!id || seen[id]) return;
-      seen[id] = true;
-      refs.push(ref);
-    });
-  });
-  return refs.length ? refs : row.refs;
+  return row.refs;
 }
 
-function formSelected(indexes) {
-  if (!selectedKey || selectedKey.indexOf("kw:") !== 0) return "";
-  const index = Number(selectedKey.split(":")[1]);
-  return indexes.indexOf(index) >= 0 ? " selected" : "";
+function vTag(status) {
+  if (status === "bad") return '<span class="v v-fail">不满足</span>';
+  if (status === "ok") return '<span class="v v-pass">满足</span>';
+  if (status === "check") return '<span class="v v-wait">人工看</span>';
+  if (status === "info") return '<span class="v v-wait">无须提供</span>';
+  if (status === "skip") return '<span class="v v-skip">要交</span>';
+  return "";
 }
 
-function isDuration(when) {
-  const text = when || "";
-  if (/\d{4}/.test(text)) return false;
-  return /天|分钟|小时|工作日|个月/.test(text);
-}
-
-function scoreNumber(text) {
-  const matched = String(text || "").match(/-?\d+(?:\.\d+)?/);
-  return matched ? Number(matched[0]) : null;
-}
-
-function renderGates(rows) {
-  if (!rows.length) return '<p class="muted">暂无数据</p>';
-  const order = ["bad", "check", "ok", "info", ""];
-  let html = "";
-  order.forEach(function (status) {
-    const list = [];
-    rows.forEach(function (row, index) {
-      if ((row.status || "") === status) list.push([row, index]);
-    });
-    if (!list.length) return;
-    html += '<div class="bucket"><h3>' + statusWord(status) + " · " + list.length + "</h3>";
-    list.forEach(function (pair) {
-      const row = pair[0];
-      const key = "fq:" + pair[1];
-      html += '<div class="gate hit ' + railClass(row) + selClass(key) + '" data-key="' + key + '">' +
-        '<div class="say"><div class="txt">' + starHtml(row) + esc(row.cells[1] || "") + "</div>" +
-        '<div class="pg">' + refCell(row.refs) + "</div></div>" +
-        (row.cells[3] ? '<div class="why">' + esc(row.cells[3]) + "</div>" : "") +
-        "</div>";
-    });
-    html += "</div>";
-  });
+function condCell(text, note, extra) {
+  let html = '<div class="cond">' + esc(text || "") + (extra || "") + "</div>";
+  if (note) html += '<div class="note">' + esc(note) + "</div>";
   return html;
 }
 
-function renderRisks(rows) {
-  if (!rows.length) return '<p class="muted">暂无数据</p>';
-  const prefer = ["必废", "废标", "需确认", "资格", "非投标人", "其他"];
-  const buckets = {};
-  const seen = [];
-  rows.forEach(function (row, index) {
-    const name = row.tier || "其他";
-    if (!buckets[name]) {
-      buckets[name] = [];
-      seen.push(name);
-    }
-    buckets[name].push([row, index]);
-  });
-  seen.sort(function (a, b) {
-    const ia = prefer.indexOf(a);
-    const ib = prefer.indexOf(b);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
-  let html = "";
-  seen.forEach(function (name) {
-    const list = buckets[name];
-    html += '<div class="bucket"><h3>' + esc(name) + " · " + list.length + "</h3>";
-    list.forEach(function (pair) {
-      const row = pair[0];
-      const key = "fb:" + pair[1];
-      html += '<div class="risk hit ' + railClass(row) + selClass(key) + '" data-key="' + key + '">' +
-        '<div class="say"><div class="txt">' + starHtml(row) + esc(row.cells[1] || "") + "</div>" +
-        '<div class="pg">' + refCell(row.refs) + "</div></div>" +
-        (row.cells[3] ? '<div class="why">' + esc(row.cells[3]) + "</div>" : "") +
-        "</div>";
-    });
-    html += "</div>";
-  });
-  return html;
+function rowsTable(headers, body) {
+  return '<table class="rows"><thead><tr>' +
+    headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
+    "</tr></thead><tbody>" + (body || '<tr><td class="muted" colspan="' + headers.length + '">暂无</td></tr>') +
+    "</tbody></table>";
 }
 
-function renderMaterials(rows) {
-  if (!rows.length) return "";
-  let html = '<h3 class="slab">要交的材料</h3>';
-  rows.forEach(function (row, index) {
-    const key = "cl:" + index;
-    const word = materialWord(row.status);
-    html += '<div class="mat hit ' + railClass(row) + selClass(key) + '" data-key="' + key + '">' +
-      "<div>" + esc(row.cells[0] || "") + " " + refCell(row.refs) + "</div>" +
-      '<div class="st ' + railClass(row) + '">' + word + "</div>" +
-      (row.cells[2] ? '<div class="why">' + esc(row.cells[2]) + "</div>" : "") +
-      "</div>";
-  });
-  return html;
+function groupBlock(title, hint, headers, body, rows) {
+  /* 分组标题和大标题一样可收起，默认展开。有多种判定时在表上方筛选。 */
+  const filter = verdictFilter(rows);
+  const empty = filter ? '<p class="filter-empty muted" hidden>没有这种判定</p>' : "";
+  return '<details class="group" open><summary class="group-head"><span>' + esc(title) +
+    '</span><span class="hint" data-base="' + esc(hint) + '">' + esc(hint) + "</span></summary>" +
+    '<div class="group-body">' + filter + rowsTable(headers, body) + empty + "</div></details>";
 }
 
-function renderSheets(rows) {
-  const groups = groupForms(rows);
-  if (!groups.length) return "";
-  let html = '<h3 class="slab">要填的表</h3><div class="sheets">';
-  groups.forEach(function (group) {
-    const key = "kw:" + group.indexes[0];
-    html += '<div class="sheet hit' + formSelected(group.indexes) + '" data-key="' + key +
-      '" data-merge="' + group.indexes.join(",") + '" data-label="' + esc(group.name) + '">' +
-      '<span class="nm">' + esc(group.name) + "</span>" +
-      '<span class="pg">' + pageOnly(group.refs) + "</span></div>";
+function dataRow(key, label, cells, status) {
+  const st = status ? ' data-status="' + esc(status) + '"' : "";
+  return '<tr class="hit' + selClass(key) + '" data-key="' + key + '" data-label="' + esc(label) + '"' + st + ">" +
+    cells + "</tr>";
+}
+
+const VERDICT_ORDER = ["bad", "ok", "check", "info", "skip"];
+const VERDICT_LABEL = { bad: "不满足", ok: "满足", check: "人工看", info: "无须提供", skip: "要交" };
+
+function verdictFilter(rows) {
+  /* 同一组里出现两种以上判定才给出筛选。默认「全部」。 */
+  const counts = {};
+  (rows || []).forEach(function (row) {
+    if (!row.status) return;
+    counts[row.status] = (counts[row.status] || 0) + 1;
+  });
+  const kinds = VERDICT_ORDER.filter(function (st) { return counts[st]; });
+  if (kinds.length < 2) return "";
+  let html = '<div class="verdict-filter"><button type="button" class="vf on" data-status="">全部</button>';
+  kinds.forEach(function (st) {
+    html += '<button type="button" class="vf" data-status="' + st + '">' + VERDICT_LABEL[st] +
+      " <b>" + counts[st] + "</b></button>";
   });
   return html + "</div>";
 }
 
-function renderScores(rows) {
-  if (!rows.length) return '<p class="muted">暂无数据</p>';
-  let sum = 0;
-  let objective = 0;
-  let subjective = 0;
-  rows.forEach(function (row) {
-    const value = scoreNumber(row.cells[1]);
-    if (value != null) sum += value;
-    if ((row.cells[2] || "").indexOf("主观") >= 0) subjective += 1;
-    else if (row.cells[2]) objective += 1;
+function applyVerdictFilter(button) {
+  const bar = button.closest(".verdict-filter");
+  const group = button.closest("details.group");
+  if (!bar || !group) return;
+  const allBtn = bar.querySelector('.vf[data-status=""]');
+  const status = button.getAttribute("data-status") || "";
+  if (!status) {
+    bar.querySelectorAll(".vf").forEach(function (node) { node.classList.toggle("on", node === allBtn); });
+  } else {
+    allBtn.classList.remove("on");
+    button.classList.toggle("on");
+    if (!bar.querySelector(".vf.on")) allBtn.classList.add("on");
+  }
+  const showAll = allBtn.classList.contains("on");
+  const picked = {};
+  if (!showAll) {
+    bar.querySelectorAll(".vf.on").forEach(function (node) {
+      picked[node.getAttribute("data-status")] = true;
+    });
+  }
+  let shown = 0;
+  group.querySelectorAll("tr.hit").forEach(function (tr) {
+    const keep = showAll || picked[tr.getAttribute("data-status") || ""];
+    tr.hidden = !keep;
+    if (keep) shown += 1;
   });
-  let html = '<div class="score-sum">';
-  if (sum) html += '<span class="chip"><em>分项合计</em>' + sum + "</span>";
-  if (objective) html += '<span class="chip"><em>客观</em>' + objective + " 项</span>";
-  if (subjective) html += '<span class="chip"><em>主观</em>' + subjective + " 项</span>";
-  html += "</div>";
+  const empty = group.querySelector(".filter-empty");
+  if (empty) empty.hidden = shown > 0;
+  const hint = group.querySelector(".group-head .hint");
+  if (hint) {
+    const base = hint.getAttribute("data-base") || hint.textContent;
+    const total = group.querySelectorAll("tr.hit").length;
+    hint.textContent = showAll ? base : base.replace(/\d+\s*条/, shown + "/" + total + " 条");
+  }
+}
+
+function renderGateTable(fq, fb) {
+  let qualify = "";
+  fq.forEach(function (row, index) {
+    const key = "fq:" + index;
+    qualify += dataRow(key, row.cells[1],
+      "<td>" + condCell((row.star ? "★ " : "") + (row.cells[1] || ""), row.cells[3]) + "</td>" +
+      "<td>" + vTag(row.status) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>", row.status);
+  });
+  if (!fq.length) qualify = '<tr><td colspan="3" class="muted">暂无</td></tr>';
+  let invalid = "";
+  fb.forEach(function (row, index) {
+    const key = "fb:" + index;
+    invalid += dataRow(key, row.cells[1],
+      "<td>" + condCell((row.star ? "★ " : "") + (row.cells[1] || ""), row.cells[3]) + "</td>" +
+      "<td>" + vTag(row.status) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>", row.status);
+  });
+  if (!fb.length) invalid = '<tr><td colspan="3" class="muted">暂无</td></tr>';
+  return groupBlock("资格门槛", "你是谁 · " + fq.length + " 条", ["条件", "判定", "页"], qualify, fq) +
+    groupBlock("废标检查", "你做没做 · " + fb.length + " 条", ["条件", "判定", "页"], invalid, fb);
+}
+
+function formatBadge(fmt) {
+  if (!fmt) return "";
+  return '<span class="badge' + (fmt === "格式强制" ? " sub" : "") + '">' + esc(fmt) + "</span>";
+}
+
+function renderListTable(proofs, forms) {
+  let proofBody = "";
+  proofs.forEach(function (row, index) {
+    const key = "cl:" + index;
+    proofBody += dataRow(key, row.cells[0],
+      "<td>" + condCell(row.cells[0], row.cells[2]) + "</td>" +
+      "<td>" + vTag(row.status) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>", row.status);
+  });
+  if (!proofs.length) proofBody = '<tr><td colspan="3" class="muted">暂无</td></tr>';
+  let formBody = "";
+  forms.forEach(function (row, index) {
+    const key = "kw:" + index;
+    formBody += dataRow(key, row.cells[0],
+      "<td>" + condCell(row.cells[0], row.cells[2], formatBadge(row.cells[1])) + "</td>" +
+      "<td>" + vTag(row.status) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>", row.status);
+  });
+  if (!forms.length) formBody = '<tr><td colspan="3" class="muted">暂无</td></tr>';
+  return groupBlock("证明文件", "对照 company · " + proofs.length + " 条", ["名称", "判定", "页"], proofBody, proofs) +
+    groupBlock("应交表单/函", "必须交才标要交 · " + forms.length + " 条", ["名称", "判定", "页"], formBody, forms);
+}
+
+function renderTimeTable(rows) {
+  let body = "";
+  rows.forEach(function (row, index) {
+    const key = "sj:" + index;
+    body += dataRow(key, row.cells[0],
+      "<td>" + condCell(row.cells[0], row.cells[2]) + "</td>" +
+      "<td>" + esc(row.cells[1] || "") + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>");
+  });
+  return rowsTable(["节点", "时间", "页"], body);
+}
+
+function renderSourceTables(sheets) {
+  let html = "";
+  (sheets || []).forEach(function (sheet) {
+    const pages = sheet["页"] || [];
+    const label = pages.length ? "第" + pages.join("–") + "页" : "";
+    html += '<p class="src-cap">' + esc(label) + "</p>";
+    html += '<div class="src-wrap">' + (sheet.html || "") + "</div>";
+  });
+  return html;
+}
+
+function renderScoreTable(rows) {
+  let body = "";
   rows.forEach(function (row, index) {
     const key = "pf:" + index;
-    const nature = row.cells[2] || "";
-    const natureTag = nature.indexOf("主观") >= 0
-      ? '<span class="tag pending">主观</span>'
-      : (nature ? '<span class="tag ok">' + esc(nature) + "</span>" : "");
-    const extra = [];
-    if (row.cells[6]) extra.push("预估 " + row.cells[6]);
-    if (row.cells[5]) extra.push(row.cells[5]);
-    html += '<div class="score hit' + selClass(key) + '" data-key="' + key + '">' +
-      '<div class="pts">' + esc(row.cells[1] || "—") + "</div>" +
-      "<div>" + esc(row.cells[0] || "") + " " + natureTag + " " + refCell(row.refs) + "</div>" +
-      (row.cells[3] ? '<div class="std">' + esc(row.cells[3]) + "</div>" : "") +
-      (extra.length ? '<div class="std">' + esc(extra.join(" · ")) + "</div>" : "") +
-      "</div>";
+    const estimate = row.cells[6] || (row.cells[2] === "主观" ? "主观分，不预估" : "");
+    body += dataRow(key, row.cells[0],
+      "<td>" + condCell(row.cells[0], row.cells[3]) + "</td>" +
+      "<td>" + esc(row.cells[1] || "") + "</td>" +
+      "<td>" + esc(estimate) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>");
   });
-  return html;
+  return rowsTable(["分项", "分值", "预估", "页"], body);
 }
 
-function renderTimes(rows) {
-  if (!rows.length) return '<p class="muted">暂无数据</p>';
-  const points = [];
-  const durations = [];
-  rows.forEach(function (row, index) {
-    if (isDuration(row.cells[1])) durations.push([row, index]);
-    else points.push([row, index]);
-  });
-  let html = "";
-  if (points.length) {
-    html += '<div class="timeline">';
-    points.forEach(function (pair) {
-      const row = pair[0];
-      const key = "sj:" + pair[1];
-      html += '<div class="tl-item hit' + selClass(key) + '" data-key="' + key + '">' +
-        '<div class="when">' + esc(row.cells[1] || row.cells[0] || "") + "</div>" +
-        '<div class="what">' + esc(row.cells[0] || "") +
-        (row.cells[2] ? " · " + esc(row.cells[2]) : "") +
-        " · " + refCell(row.refs) + "</div></div>";
-    });
-    html += "</div>";
-  }
-  if (durations.length) {
-    html += '<div class="durations">';
-    durations.forEach(function (pair) {
-      const row = pair[0];
-      const key = "sj:" + pair[1];
-      html += '<div class="chip hit' + selClass(key) + '" data-key="' + key + '">' +
-        esc(row.cells[0] || "") + " <b>" + esc(row.cells[1] || "") + "</b> · " +
-        refCell(row.refs) +
-        (row.cells[2] ? " · " + esc(row.cells[2]) : "") +
-        "</div>";
-    });
-    html += "</div>";
-  }
-  return html;
-}
-
-function renderContracts(rows) {
-  if (!rows.length) return '<div class="c-row"><div class="label">—</div><div class="val empty">暂无数据</div></div>';
-  let html = "";
+function renderContractTable(rows) {
+  let body = "";
   rows.forEach(function (row, index) {
     const key = "ht:" + index;
-    const st = row.status === "check" ? '<span class="tag pending">待人工</span>'
-      : row.status === "ok" ? '<span class="tag ok">有值</span>'
-      : row.status === "info" ? '<span class="tag neutral">原文未写明</span>'
-      : "";
-    html += '<div class="c-row hit' + selClass(key) + '" data-key="' + key + '">' +
-      '<div class="label">' + esc(row.cells[0] || "") + "</div>" +
-      '<div class="val">' + esc(row.cells[1] || "") +
-      (row.cells[2] ? '<div class="why">' + esc(row.cells[2]) + "</div>" : "") +
-      "</div>" +
-      '<div class="pg">' + refCell(row.refs) + (st ? "<div>" + st + "</div>" : "") + "</div></div>";
+    body += dataRow(key, row.cells[0],
+      "<td>" + esc(row.cells[0] || "") + "</td>" +
+      "<td>" + condCell(row.cells[1], row.cells[2]) + "</td>" +
+      '<td class="pages">' + refCell(row.refs) + "</td>");
   });
-  return html;
+  return rowsTable(["项", "内容", "页"], body);
+}
+
+function renderMatter(card) {
+  if (!card) return '<p class="muted">暂无事项卡</p>';
+  const fields = card.fields || {};
+  const slots = [
+    ["amount", "金额"],
+    ["method", "交纳方式"],
+    ["verdict", "无效后果"],
+    ["evidence", "凭证"]
+  ];
+  let html = '<div class="card-summary"><div class="axis-tag">附录 · 事项卡</div><h3>' +
+    esc(card.name || "事项") + '</h3><div class="slots">';
+  slots.forEach(function (pair) {
+    const field = fields[pair[0]] || {};
+    html += '<div class="slot"><dl><dt>' + pair[1] + "</dt><dd>" +
+      esc(field.value || "（待人工）") + "</dd></dl></div>";
+  });
+  html += "</div>";
+  if (card.coverage) html += '<p class="note">多源覆盖 ' + esc(card.coverage) + "</p>";
+  return html + "</div>";
 }
 
 function renderReportFromData() {
@@ -1800,16 +1972,19 @@ function renderReportFromData() {
 
   let html = '<div class="report-inner">';
   html += buildHero();
-
-  const sheets = renderMaterials(cl) + renderSheets(kw) +
-    (!cl.length && !kw.length ? '<p class="muted">暂无数据</p>' : "");
-  html += sectionBlock("s1", "①", "资格检查", "按判定归在一起", renderGates(fq));
-  html += sectionBlock("s2", "②", "废标检查", "按档归在一起", renderRisks(fb));
-  html += sectionBlock("s3", "③", "提交材料", "有没有；表名和页码", sheets);
-  html += sectionBlock("s4", "④", "评分标准", "分值在前，标准在下", renderScores(pf));
-  html += sectionBlock("s5", "⑤", "时间节点", "时点在上，时长在下", renderTimes(sj));
-  html += sectionBlock("s6", "⑥", "合同要点", "条款、内容和页码",
-    '<div class="contract-grid">' + renderContracts(ht) + "</div>");
+  html += sectionBlock("s1", "门槛与废标", "条件原文 + 页 + 是否满足",
+    renderGateTable(fq, fb), "", "主轴");
+  html += sectionBlock("s2", "应交清单", "整表/整件为止，不列格子",
+    renderListTable(cl, kw), "", "主轴");
+  html += sectionBlock("s3", "关键时间", "仅投标阶段",
+    renderTimeTable(sj), "", "事实");
+  const sheets = DATA.scoreSheets || [];
+  html += sectionBlock("s4", "评分标准", sheets.length ? "原表" : "表结构直读；主观分不预估",
+    sheets.length ? renderSourceTables(sheets) : renderScoreTable(pf), "", "事实");
+  html += sectionBlock("s5", "中标后合同（摘录）", "履约金隔离",
+    renderContractTable(ht), "appendix", "附录");
+  html += sectionBlock("s6", "事项卡", "不替代主轴清单",
+    renderMatter(DATA.matter), "appendix", "附录");
   html += "</div>";
 
   document.getElementById("report").innerHTML = html;
@@ -2096,7 +2271,7 @@ async function paintTextPane(refs, hop) {
   (pages || []).forEach(function (row) {
     const pageNo = row.page;
     const raw = row.text || "";
-    const block = el("div", { class: "page", id: "text-p-" + pageNo });
+    const block = el("div", { class: "text-page", id: "text-p-" + pageNo });
     const meta = el("div", { class: "meta" });
     const left = el("span");
     left.textContent = "解析文本";
@@ -2107,11 +2282,16 @@ async function paintTextPane(refs, hop) {
     block.appendChild(meta);
     const onFocusPage = focusRef && Number(focusRef.page) === Number(pageNo);
     const excerpt = onFocusPage ? (focusRef.text || "") : "";
-    block.appendChild(el("div", { class: "body" }, highlightInText(raw, excerpt, onFocusPage)));
+    const sheet = el("div", { class: "page" });
+    const fit = el("div", { class: "fit" });
+    fit.appendChild(el("div", { class: "body" }, highlightInText(raw, excerpt, onFocusPage)));
+    sheet.appendChild(fit);
+    block.appendChild(sheet);
     /* 非命中页略淡，突出当前出处 */
     if (!onFocusPage) block.style.opacity = "0.55";
     view.appendChild(block);
   });
+  fitTextSheets();
   requestAnimationFrame(function () {
     const hit = view.querySelector("#hit-mark, mark.focus");
     if (hit) hit.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2121,6 +2301,40 @@ async function paintTextPane(refs, hop) {
     }
   });
 }
+
+function fitTextSheet(block) {
+  /* 默认字号按纸宽；装不下时再缩小，整页正文留在 A4 纸内 */
+  const fit = block.querySelector(".fit");
+  const body = block.querySelector(".body");
+  if (!fit || !body) return;
+  body.style.fontSize = "";
+  const maxH = fit.clientHeight;
+  if (maxH < 8) return;
+  const h0 = body.scrollHeight;
+  if (h0 <= maxH + 1) return;
+  const computed = parseFloat(window.getComputedStyle(body).fontSize) || 6;
+  /* 解析文本按行断开，高度大体随字号线性变化；再量一次吃掉折行误差 */
+  let size = computed * (maxH / h0);
+  body.style.fontSize = size + "px";
+  const h1 = body.scrollHeight;
+  if (h1 > maxH + 1) {
+    size *= maxH / h1;
+    body.style.fontSize = size + "px";
+  }
+}
+
+function fitTextSheets() {
+  const view = textViewerEl();
+  if (!view) return;
+  view.querySelectorAll(".text-page").forEach(fitTextSheet);
+}
+
+let textFitTimer = null;
+const textFitObserver = new ResizeObserver(function () {
+  clearTimeout(textFitTimer);
+  textFitTimer = setTimeout(fitTextSheets, 80);
+});
+textFitObserver.observe(textViewerEl());
 
 function showRefs(refs, label, status) {
   currentRefs = refs || [];
@@ -2176,7 +2390,9 @@ function applyJob(job) {
   document.getElementById("file-meta").textContent = meta.length ? "· " + meta.join(" · ") : "";
   setBusy(job.status === "running");
   showError(job.status === "error" ? job.error : "");
-  const sig = JSON.stringify(job.tables || {}) + "|" + (job.missing || []).join(",");
+  const sheets = (job.report && job.report["评分表"]) || [];
+  const sig = JSON.stringify(job.tables || {}) + "|" + (job.missing || []).join(",")
+    + "|" + sheets.map(function (sheet) { return sheet.id; }).join(",");
   if (sig === tableSig) return;
   tableSig = sig;
   fillTables(job);

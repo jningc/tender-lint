@@ -63,7 +63,7 @@ STAGE_DEFS = [
     ("tables", "表格", "评分表和前附表"),
     ("clauses", "条款", "按编号切成条款"),
     ("index", "建索引", "条款和表行按章建库"),
-    ("extract", "抽取", "对照公司情况抽出六张表"),
+    ("extract", "抽取", "抽出门槛、清单和时间，页面按新形态装配"),
     ("compare", "比对", "每条结论归到对应的表"),
     ("verify", "校验", "回查页码、数字和交叉引用"),
 ]
@@ -106,6 +106,22 @@ def _parse_company(text: str) -> dict:
 
 
 def _public(job: dict) -> dict:
+    from tender.report_assemble import assemble
+
+    # 事项卡只在索引就绪后收一次。六表随进度变，每次按当前表装配。
+    extras = job.get("extras")
+    if extras is None and job.get("index") is not None:
+        from tender.report_extras import collect
+        extras = collect(job["index"])
+        job["extras"] = extras
+    report = assemble(
+        {
+            "tables": job["tables"],
+            "company": job.get("company") or {},
+            "index": job.get("index"),
+        },
+        extras=extras or {},
+    )
     return {
         "id": job["id"],
         "status": job["status"],
@@ -116,6 +132,7 @@ def _public(job: dict) -> dict:
         "sections": copy.deepcopy(job["sections"]),
         "stages": copy.deepcopy(job["stages"]),
         "tables": copy.deepcopy(job["tables"]),
+        "report": report,
         "missing": list(job["missing"]),
     }
 

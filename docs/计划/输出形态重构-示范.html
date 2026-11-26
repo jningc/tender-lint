@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>输出形态重构 · 示范</title>
+  <style>
+    :root {
+      --ink: #1a1f1c;
+      --muted: #5c6560;
+      --line: #d5dbd6;
+      --paper: #f7f5f0;
+      --panel: #ffffff;
+      --pass: #1f6b45;
+      --fail: #a33b2c;
+      --wait: #8a6a1f;
+      --skip: #3d5a80;
+      --accent: #0e4d4a;
+      --band: #e8efe9;
+      --mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+      --sans: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Helvetica Neue", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #e4eee8 0%, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #efe8dc 0%, transparent 50%),
+        var(--paper);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+
+    header.hero {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1.5rem;
+      margin-bottom: 1.75rem;
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.35rem 0 0.5rem;
+      font-size: clamp(1.6rem, 3vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .lede {
+      margin: 0;
+      color: var(--muted);
+      max-width: 40rem;
+      font-size: 0.98rem;
+    }
+    .meta {
+      margin-top: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .meta strong { color: var(--ink); font-weight: 600; }
+
+    .axis-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      padding: 0.15rem 0.45rem;
+      border: 1px solid var(--line);
+      background: var(--band);
+      color: var(--accent);
+      margin-bottom: 0.55rem;
+    }
+
+    section.block {
+      margin: 1.75rem 0;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    section.block.appendix {
+      background: #fbfaf7;
+      border-style: dashed;
+    }
+    .block-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.9rem 1.1rem;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #fcfcfa, #f3f5f2);
+    }
+    .block-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 650;
+    }
+    .block-head .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .block-body { padding: 0.35rem 0; }
+
+    table.rows {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    table.rows th {
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 0.45rem 1.1rem;
+      border-bottom: 1px solid var(--line);
+    }
+    table.rows td {
+      padding: 0.7rem 1.1rem;
+      border-bottom: 1px solid #ebeeea;
+      vertical-align: top;
+    }
+    table.rows tr:last-child td { border-bottom: none; }
+    .cond { font-weight: 500; }
+    .pages {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .note {
+      margin-top: 0.25rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .v {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.12rem 0.4rem;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    .v-fail { color: var(--fail); background: #f8e8e5; }
+    .v-pass { color: var(--pass); background: #e5f3eb; }
+    .v-wait { color: var(--wait); background: #f5efd8; }
+    .v-skip { color: var(--skip); background: #e6eef6; }
+
+    .badge {
+      font-size: 0.7rem;
+      font-family: var(--mono);
+      border: 1px solid var(--line);
+      padding: 0.05rem 0.35rem;
+      color: var(--muted);
+      margin-left: 0.35rem;
+    }
+    .badge.sub { border-color: #c9a27a; color: #7a4e22; background: #f7eee4; }
+
+    .card-summary {
+      margin: 1.25rem 0 0;
+      padding: 1rem 1.1rem;
+      border-left: 3px solid var(--accent);
+      background: var(--band);
+    }
+    .card-summary h3 {
+      margin: 0 0 0.65rem;
+      font-size: 0.92rem;
+    }
+    .slots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 0.65rem;
+    }
+    .slot dt {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin: 0 0 0.15rem;
+    }
+    .slot dd {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 550;
+    }
+    .slot .src {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .score-grid {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 0.35rem 1rem;
+      padding: 0.75rem 1.1rem 1rem;
+      font-size: 0.88rem;
+    }
+    .score-grid .h {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: var(--mono);
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 0.3rem;
+    }
+    .muted { color: var(--muted); }
+
+    footer {
+      margin-top: 2rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+      padding-top: 1rem;
+    }
+    footer code {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      background: #eee;
+      padding: 0.05rem 0.3rem;
+    }
+
+    tr.group td {
+      padding: 0.55rem 1.1rem 0.35rem;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: var(--band);
+      border-bottom: 1px solid var(--line);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="eyebrow">tender-lint · 输出形态示范</div>
+      <h1>示例监理有限公司 · 道路工程监理</h1>
+      <p class="lede">
+        按「输出形态重构」：主轴是「门槛与废标」「应交清单」；「关键时间」「评分标准」是事实；
+        「中标后合同」与「事项卡」作附录；不列表格空格。下列为虚构演示数据。
+      </p>
+      <div class="meta">
+        <span>样本 <strong>beijing_road</strong></span>
+        <span>废标模式 <strong>B2 scan_matchback_hint</strong></span>
+        <span>company <strong>对照</strong>：门槛与废标 + 证明文件</span>
+      </div>
+    </header>
+
+    <!-- 主轴：门槛与废标（资格门槛 / 废标检查） -->
+    <section class="block">
+      <div class="block-head">
+        <div>
+          <div class="axis-tag">主轴 · 对照 company</div>
+          <h2>门槛与废标</h2>
+        </div>
+        <span class="hint">条件原文 + 页 + 是否满足</span>
+      </div>
+      <div class="block-body">
+        <table class="rows">
+          <thead>
+            <tr>
+              <th>条件</th>
+              <th style="width:5.5rem">判定</th>
+              <th style="width:4.5rem">页</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="group"><td colspan="3">资格门槛 · 你是谁</td></tr>
+            <tr>
+              <td>
+                <div class="cond">总监理工程师：市政公用工程专业；须有任命书</div>
+                <div class="note">company：major=房屋建筑工程，appointment_letter=false</div>
+              </td>
+              <td><span class="v v-fail">不满足</span></td>
+              <td class="pages">p4,25</td>
+            </tr>
+            <tr>
+              <td>
+                <div class="cond">市政公用工程监理资质乙级及以上</div>
+                <div class="note">持有乙级，有效期至 2028-03-01</div>
+              </td>
+              <td><span class="v v-pass">满足</span></td>
+              <td class="pages">p4,25</td>
+            </tr>
+            <tr>
+              <td>
+                <div class="cond">信用记录合格（财库〔2016〕125 号）</div>
+                <div class="note">由代理机构查询；company 未提供</div>
+              </td>
+              <td><span class="v v-wait">人工看</span></td>
+              <td class="pages">p4,23</td>
+            </tr>
+            <tr class="group"><td colspan="3">废标检查 · 你做没做</td></tr>
+            <tr>
+              <td>
+                <div class="cond">投标保证金 8000 元；未按要求缴纳则投标无效</div>
+                <div class="note">company：deposit_ready=false</div>
+              </td>
+              <td><span class="v v-fail">不满足</span></td>
+              <td class="pages">p8,17</td>
+            </tr>
+            <tr>
+              <td>
+                <div class="cond">报价不得超过最高限价（01 包 47.130349 万元）</div>
+                <div class="note">报价 45 万</div>
+              </td>
+              <td><span class="v v-pass">满足</span></td>
+              <td class="pages">p3,8</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 主轴：应交清单 -->
+    <section class="block">
+      <div class="block-head">
+        <div>
+          <div class="axis-tag">主轴 · 证明文件对照 / 表单只列名</div>
+          <h2>应交清单</h2>
+        </div>
+        <span class="hint">整表/整件为止，不列格子</span>
+      </div>
+      <div class="block-body">
+        <table class="rows">
+          <thead>
+            <tr>
+              <th style="width:5.5rem">类型</th>
+              <th>名称</th>
+              <th style="width:5.5rem">判定</th>
+              <th style="width:4.5rem">页</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="group"><td colspan="4">证明文件 · 对照 company</td></tr>
+            <tr>
+              <td>证明文件</td>
+              <td>
+                <div class="cond">营业执照等主体资格证明</div>
+              </td>
+              <td><span class="v v-wait">人工看</span></td>
+              <td class="pages">p23</td>
+            </tr>
+            <tr>
+              <td>证明文件</td>
+              <td>
+                <div class="cond">投标保证金缴款凭证 / 保函</div>
+              </td>
+              <td><span class="v v-fail">不满足</span></td>
+              <td class="pages">p17,79</td>
+            </tr>
+            <tr class="group"><td colspan="4">应交表单/函 · 只标要交；属性=格式强制/普通格式</td></tr>
+            <tr>
+              <td>表单/函</td>
+              <td>
+                <div class="cond">
+                  开标一览表
+                  <span class="badge sub">格式强制</span>
+                </div>
+                <div class="note">整表要交；表内空格不展开</div>
+              </td>
+              <td><span class="v v-skip">要交</span></td>
+              <td class="pages">p86</td>
+            </tr>
+            <tr>
+              <td>表单/函</td>
+              <td>
+                <div class="cond">
+                  采购需求偏离表
+                  <span class="badge sub">格式强制</span>
+                </div>
+              </td>
+              <td><span class="v v-skip">要交</span></td>
+              <td class="pages">p89</td>
+            </tr>
+            <tr>
+              <td>表单/函</td>
+              <td>
+                <div class="cond">投标人资格声明书 <span class="badge sub">格式强制</span></div>
+              </td>
+              <td><span class="v v-skip">要交</span></td>
+              <td class="pages">p72</td>
+            </tr>
+            <tr>
+              <td>表单/函</td>
+              <td>
+                <div class="cond">投标文件封面 <span class="badge">普通格式</span></div>
+              </td>
+              <td><span class="v v-skip">要交</span></td>
+              <td class="pages">p70</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 事实：关键时间 -->
+    <section class="block">
+      <div class="block-head">
+        <div>
+          <div class="axis-tag">事实 · 不对照 company</div>
+          <h2>关键时间</h2>
+        </div>
+        <span class="hint">仅投标阶段</span>
+      </div>
+      <div class="block-body">
+        <table class="rows">
+          <thead>
+            <tr>
+              <th>节点</th>
+              <th>时间</th>
+              <th style="width:4.5rem">页</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cond">投标截止 / 开标</td>
+              <td>2026-08-18 09:00（北京时间）</td>
+              <td class="pages">p4,6</td>
+            </tr>
+            <tr>
+              <td class="cond">投标有效期</td>
+              <td>自截止日起 90 日历天</td>
+              <td class="pages">p8,18</td>
+            </tr>
+            <tr>
+              <td class="cond">解密时限</td>
+              <td>30 分钟</td>
+              <td class="pages">p8</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 事实：评分标准 -->
+    <section class="block">
+      <div class="block-head">
+        <div>
+          <div class="axis-tag">事实 · 可选估分</div>
+          <h2>评分标准</h2>
+        </div>
+        <span class="hint">表结构直读；主观分不预估</span>
+      </div>
+      <div class="score-grid">
+        <div class="h">分项</div>
+        <div class="h">分值</div>
+        <div class="h">预估</div>
+        <div>投标报价（价格分）</div>
+        <div>30</div>
+        <div class="muted">按公式</div>
+        <div>类似项目业绩</div>
+        <div>4</div>
+        <div>2</div>
+        <div>总监理工程师类似业绩</div>
+        <div>3</div>
+        <div>3</div>
+        <div>质量控制措施等方案类</div>
+        <div>若干</div>
+        <div class="muted">主观分，不预估</div>
+      </div>
+    </section>
+
+    <!-- 附录：中标后合同 -->
+    <section class="block appendix">
+      <div class="block-head">
+        <div>
+          <div class="axis-tag">附录 · 中标后</div>
+          <h2>中标后合同（摘录）</h2>
+        </div>
+        <span class="hint">履约金隔离；不做深度审查</span>
+      </div>
+      <div class="block-body">
+        <table class="rows">
+          <thead>
+            <tr>
+              <th style="width:7rem">项</th>
+              <th>内容</th>
+              <th style="width:4.5rem">页</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cond">履约保证金</td>
+              <td>
+                格式章投标函提及「中标后按要求提交」；金额/比例以合同文本为准，需人工核。
+                <div class="note">不进入「门槛与废标」（与投标保证金区分）</div>
+              </td>
+              <td class="pages">p83</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 附录：事项卡 -->
+    <div class="card-summary">
+      <div class="axis-tag">附录 · 事项卡 · 不替代主轴清单</div>
+      <h3>投标保证金（多源拼卡）</h3>
+      <div class="slots">
+        <div class="slot">
+          <dl>
+            <dt>金额</dt>
+            <dd>8000 元（01 包）</dd>
+            <div class="src">p8 前附表</div>
+          </dl>
+        </div>
+        <div class="slot">
+          <dl>
+            <dt>交纳方式</dt>
+            <dd>电汇 / 保函，截止前到账</dd>
+            <div class="src">p17 须知</div>
+          </dl>
+        </div>
+        <div class="slot">
+          <dl>
+            <dt>无效后果</dt>
+            <dd>未按要求缴纳 → 投标无效</dd>
+            <div class="src">p17 无效句</div>
+          </dl>
+        </div>
+        <div class="slot">
+          <dl>
+            <dt>对照</dt>
+            <dd><span class="v v-fail">不满足</span> deposit_ready=false</dd>
+            <div class="src">company.yaml</div>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      对应计划：<code>docs/计划/输出形态重构.md</code>
+      · 静态示范，不接流水线。
+      · 已去掉表格空格清单；事项卡仅作附录摘要。
+    </footer>
+  </div>
+</body>
+</html>
