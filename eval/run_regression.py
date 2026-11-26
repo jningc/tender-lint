@@ -11,10 +11,14 @@
   python eval/run_regression.py --engine v2                    # 跑 3 次并判红
   python eval/run_regression.py --engine v2 --repeats 5
   python eval/run_regression.py --engine v2 --update-baseline   # 认下当前结果为基线
+  # B2 原料层新尺（与 v1 last.json 分离）:
+  TENDER_FEIBIAO=scan_matchback_hint python eval/run_regression.py \\
+    --questions eval/questions_feibiao_L0.json --update-baseline
 
 产物:
   data/regression/<时间戳>/<doc>/r<N>.json   每次的六表（不进 Git，排查用）
-  eval/regression/last.json                  最近一次的多数结果 + 基线比较
+  eval/regression/last.json                  v1 题集基线
+  eval/regression/last_<题集stem>.json       其它题集基线（如 L0）
   eval/regression/run-<时间戳>.json          历史留档
 """
 
@@ -41,21 +45,36 @@ COMPANIES = {
 }
 RUNS = ROOT / "data" / "regression"
 OUT = ROOT / "eval" / "regression"
-LAST = OUT / "last.json"
+DEFAULT_QUESTIONS = ROOT / "eval" / "questions.json"
+
+# 由 main 按 --questions 注入；aggregate/gate 读这里
+KINDS: dict = {}
 
 
-def _question_kinds() -> dict:
+def _resolve_questions(path):
+    p = Path(path)
+    if not p.is_absolute():
+        p = ROOT / p
+    return p
+
+
+def _question_kinds(qpath: Path) -> dict:
     """题目 id → {kind, doc}。doc 必须带上：每份文档只该算自己那几题。"""
-    data = json.loads((ROOT / "eval" / "questions.json").read_text(encoding="utf-8"))
+    data = json.loads(qpath.read_text(encoding="utf-8"))
     return {q["id"]: {"kind": q["kind"], "doc": q["doc"]} for q in data["questions"]}
 
 
-KINDS = _question_kinds()
+def _last_path(qpath: Path) -> Path:
+    """题集不同则基线文件不同，避免 L0 覆盖 v1 的 last.json。"""
+    stem = qpath.stem
+    if stem == "questions":
+        return OUT / "last.json"
+    return OUT / f"last_{stem}.json"
 
 
 # ---------- 单次运行 ----------
 
-def run_once(engine: str, doc: str, folder: Path, n: int) -> dict:
+def run_once(engine: str, doc: str, folder: Path, n: int, questions: Path) -> dict:
     """跑一次核对 + 打分，返回 counts / detail / markers。"""
     result = check(f"sample/{doc}.pdf", COMPANIES[doc], engine=engine, reuse_index=True)
     folder.mkdir(parents=True, exist_ok=True)
@@ -65,7 +84,8 @@ def run_once(engine: str, doc: str, folder: Path, n: int) -> dict:
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
     out = subprocess.run(
-        [sys.executable, str(ROOT / "eval" / "compare.py"), str(path), "--doc", doc, "--json", "-"],
+        [sys.executable, str(ROOT / "eval" / "compare.py"), str(path),
+         "--doc", doc, "--questions", str(questions), "--json", "-"],
         capture_output=True, text=True,
     )
     if out.returncode != 0:
@@ -79,8 +99,8 @@ def run_once(engine: str, doc: str, folder: Path, n: int) -> dict:
     }
 
 
-def run_doc(engine: str, doc: str, repeats: int, folder: Path) -> dict:
-    runs = [run_once(engine, doc, folder / doc, n) for n in range(1, repeats + 1)]
+def run_doc(engine: str, doc: str, repeats: int, folder: Path, questions: Path) -> dict:
+    runs = [run_once(engine, doc, folder / doc, n, questions) for n in range(1, repeats + 1)]
     return aggregate(doc, runs)
 
 
@@ -174,7 +194,7 @@ def common_stable(current: dict, baseline: dict) -> dict[str, tuple[str, str]]:
     return pairs
 
 
-def gate(current: dict, baseline: dict | None) -> list[str]:
+def gate(current: dict, baseline) -> list:
     """返回退化原因；空列表 = 通过。判红只看**两次都稳定的题**与标记页覆盖。"""
     if not baseline:
         return []
@@ -217,14 +237,21 @@ def main() -> int:
     ap.add_argument("--docs", nargs="*", choices=list(COMPANIES), default=list(COMPANIES))
     ap.add_argument("--workers", type=int, default=2, help="文档级并发")
     ap.add_argument("--update-baseline", action="store_true", help="把这次结果认成基线")
+    ap.add_argument("--questions", default=str(DEFAULT_QUESTIONS),
+                    help="题集 json；L0 用 eval/questions_feibiao_L0.json（基线文件随之分离）")
     args = ap.parse_args()
+
+    global KINDS
+    qpath = _resolve_questions(args.questions)
+    KINDS = _question_kinds(qpath)
+    last_file = _last_path(qpath)
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     folder = RUNS / stamp
     started = time.time()
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futures = {pool.submit(run_doc, args.engine, doc, args.repeats, folder): doc
+        futures = {pool.submit(run_doc, args.engine, doc, args.repeats, folder, qpath): doc
                    for doc in args.docs}
         collected = {futures[f]: f.result() for f in futures}
     docs = [collected[d] for d in args.docs]
@@ -238,8 +265,10 @@ def main() -> int:
               flush=True)
 
     t = totals(docs)
+    qrel = str(qpath.relative_to(ROOT)) if qpath.is_relative_to(ROOT) else str(qpath)
     current = {
         "engine": args.engine, "repeats": args.repeats, "at": stamp,
+        "questions": qrel,
         "duration_s": round(time.time() - started, 1),
         "docs": docs, "totals": t,
         "markers": {"covered_pages": sum(d["markers"]["covered_pages_median"] for d in docs)},
@@ -247,21 +276,22 @@ def main() -> int:
     flaky_all = [(d["doc"], q) for d in docs for q in d["flaky"]]
 
     baseline = None if args.update_baseline else (
-        json.loads(LAST.read_text(encoding="utf-8")) if LAST.exists() else None)
+        json.loads(last_file.read_text(encoding="utf-8")) if last_file.exists() else None)
     reasons = gate(current, baseline)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    LAST.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    last_file.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
     (OUT / f"run-{stamp}.json").write_text(
         json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n{args.engine} × {args.repeats} 次，{current['duration_s']}s")
+    print(f"\n{args.engine} × {args.repeats} 次，{current['duration_s']}s · 题集 {qpath.name}")
     print(f"多数结果：正例 {t['pos_hit']}/{t['pos_total']} · 负例 {t['neg_hit']}/{t['neg_total']} "
           f"· 违规 {t['violated']} · flaky {t['flaky']} 题")
     print(f"判红口径（稳定题）：正例 {t['pos_stable_hit']}/{t['pos_stable_total']} · "
           f"负例 {t['neg_stable_hit']}/{t['neg_stable_total']}")
     print(f"★ 覆盖标记页合计 {current['markers']['covered_pages']}"
           + (f"（上次 {baseline['markers']['covered_pages']}）" if baseline else "（无上次记录）"))
+    print(f"基线文件：{last_file.relative_to(ROOT)}")
     if flaky_all:
         print("flaky（不参与判红）：" + "、".join(f"{d}/{q}" for d, q in flaky_all))
     if args.update_baseline:

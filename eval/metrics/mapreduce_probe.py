@@ -85,18 +85,9 @@ def pack_nodes(nodes: list, max_chars: int = PACK_CHARS, overlap: int = OVERLAP)
 
 
 def match_back(cond: str, pack: list):
-    """把模型返回的条件原文匹配回条款（前缀互含 40 字）。"""
-    a = norm(cond)
-    if len(a) < 6:
-        return None
-    for n in pack:
-        b = norm(n.text)
-        if len(b) < 6:
-            continue
-        k = min(len(a), len(b), 40)
-        if a[:k] in b or b[:k] in a:
-            return n
-    return None
+    """把模型返回的条件原文匹配回条款（前缀互含 40 字）。与生产同一实现。"""
+    from tender.workflow import _match_back
+    return _match_back(cond, pack)
 
 
 def main() -> int:

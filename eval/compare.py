@@ -6,7 +6,8 @@
   python eval/compare.py <check.txt> --json -                     # JSON 打到 stdout
 
 判定（只读文本、不调模型）：
-  候选 = 落在 tables 允许的表里、且正文含 keyword 的条目
+  候选 = 落在 tables 允许的表里、且**主体字段**含 keyword 的条目
+        （condition/note/company 等；不含 refs——出处原文不参与命中）
   正例：没有候选 → absent；候选页码与 expect_pages 有交集 → hit；否则 → miss
   负例：没有候选 → hit（该表确实没混进来）；有候选 → violated
   多余页码不算错，单独记成 extra_pages，是排查串章、引错页的信号
@@ -22,7 +23,7 @@ QUESTIONS = Path(__file__).resolve().parent / "questions.json"
 
 ROW_RE = re.compile(r"^\s*(\d+)\.\s*(.+?)\s*(?:\[([\d,\s]+)\]|\[无页码\])\s*$")
 
-# tables.json 的键 → render_tables 的表标题，题集里用中文名
+# tables.json 的键 → 题集里的旧表名。打分仍认这些名字。
 TABLE_TITLES = {
     "feibiao": "废标对照",
     "pingfen": "评分对照",
@@ -30,6 +31,22 @@ TABLE_TITLES = {
     "kongwei": "空位对照",
     "shijian": "时间节点",
     "hetong": "合同要点",
+}
+
+# 新展示块名与旧表名互通。题集写「空位对照」或「应交清单」都能对上同一批行。
+# 不把证明文件和表单互相认成对方：材料对照只加「应交清单」，空位对照也只加「应交清单」。
+TABLE_ALIASES = {
+    "废标对照": ("门槛与废标",),
+    "门槛与废标": ("废标对照",),
+    "材料对照": ("应交清单",),
+    "空位对照": ("应交清单",),
+    "应交清单": ("材料对照", "空位对照"),
+    "时间节点": ("关键时间",),
+    "关键时间": ("时间节点",),
+    "评分对照": ("评分标准",),
+    "评分标准": ("评分对照",),
+    "合同要点": ("中标后合同",),
+    "中标后合同": ("合同要点",),
 }
 
 
@@ -46,9 +63,9 @@ def load_rows(path: Path):
             title = TABLE_TITLES.get(key, key)
             for r in items or []:
                 pages = sorted({x.get("page") for x in (r.get("refs") or []) if x.get("page")})
-                #: 负例判据只用主体描述，不看 refs——refs 长度受 `_follow` 追引用影响，
-                #: 和「这行讲的对不对」无关。实测：一行正确的「资格审查不合格…作无效标处理」
-                #: 因为它的第 17 条 ref 是 p34「履约保证金：本项目不收取」就被判违规。
+                #: 负例判据只用主体描述，不看 refs。出处原文和「这行讲的对不对」无关。
+                #: 实测：一行正确的「资格审查不合格…作无效标处理」因为某条 ref
+                #: 是 p34「履约保证金：本项目不收取」就被判违规。
                 _skip = {"refs", "star", "tier", "kind", "role", "nature", "verdict"}
                 rows.append({
                     "table": title,
@@ -121,15 +138,14 @@ def marker_report(rows, doc):
 def _candidates(rows, q):
     """落对表、且含关键词的候选条目。
 
-    负例只看 `subject`（条件 + 备注等主体字段），不看 `text`（整行 JSON 含 refs）：
-    一行完全正确的废标条款，只要有一条 ref 碰到关键词就会被判违规，
-    而 refs 是 `_follow` 追出来的，长度和这行对不对无关。
-
-    正例仍用 `text`——关键词可能只出现在引用原文里，收窄会误伤。
+    正负例都看 `subject`（condition/note/company 等），不看整行 JSON 里的 refs：
+    出处原文挂在 refs 里，用整行 `text` 会正例假 hit、负例假违规。
     """
-    field = "subject" if q.get("kind") == "negative" else "text"
+    allowed = set(q["tables"])
+    for name in list(allowed):
+        allowed.update(TABLE_ALIASES.get(name, ()))
     return [r for r in rows
-            if r["table"] in q["tables"] and q["keyword"] in (r.get(field) or "")]
+            if r["table"] in allowed and q["keyword"] in (r.get("subject") or "")]
 
 
 def _passes(r, q):
@@ -238,12 +254,17 @@ def main():
     ap = argparse.ArgumentParser(description="给一次 check 的输出打分")
     ap.add_argument("output", help="check 的文本输出")
     ap.add_argument("--doc", default=None, help="只看某份 PDF 的题")
+    ap.add_argument("--questions", default=str(QUESTIONS),
+                    help="题集 json（默认 eval/questions.json；L0 用 questions_feibiao_L0.json）")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--json", default=None, help="把结果写成 JSON（- 表示打到标准输出）")
     args = ap.parse_args()
 
     rows = load_rows(Path(args.output))
-    data = json.loads(QUESTIONS.read_text(encoding="utf-8"))["questions"]
+    qpath = Path(args.questions)
+    if not qpath.is_absolute():
+        qpath = ROOT / qpath
+    data = json.loads(qpath.read_text(encoding="utf-8"))["questions"]
     qs = [q for q in data if args.doc is None or q["doc"] == args.doc]
 
     if not qs:

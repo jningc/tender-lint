@@ -62,17 +62,12 @@
 ## 三、流程（实际实现）
 
 ```
-tender/clauses.py  build_clauses()   → 条款树（带 page / clause_id）
-        ↓
-eval/mapreduce_probe.py  pack_nodes()  按字数打包 ≤8000 字，不切断条款，相邻包重叠 2 条
-        ↓
-    每包一次 LLM 调用（只问「会导致投标无效/否决/资格不合格的条件」）
-        ↓
-    match_back()  模型返回的条件原文 → 匹配回条款（前缀互含 40 字）
-        ↓
-    Reduce：按 clause_id 去重（同一条被两个包抽到，id 一定相同）
-        ↓
-eval/coverage.py  算覆盖率（分子：被覆盖的候选条款；分母：全文含 MUST_FAIL 的条款）
+生产默认 B1（tender/workflow.node_feibiao，TENDER_FEIBIAO=scan_matchback）：
+  index chunks → _pack_for_scan → 每包 _extract(FeibiaoTable)
+       → _relink / match_back（代码写 refs）→ 去重 → 无后果词只标不删
+
+探针（eval/metrics/mapreduce_probe.py）仍可单独跑覆盖率对照：
+  build_clauses → pack_nodes → LLM 只返条件句 → match_back → 去重 → coverage
 ```
 
 ### 关键设计决定
@@ -182,6 +177,60 @@ Reduce 用 **`clause_id` 去重**（不用文本相似度）。实验里重复�
 
 ---
 
+## 四之二、四种配置的完整对照（2026-11-25 全部实跑）
+
+接入 `node_feibiao` 后试了四轮，全部北京单份 ×2 次（最后一轮三份 ×3 次）：
+
+| 配置 | 北京正例 | 废标表行数 | 覆盖率 | 说明 |
+|---|---|---|---|---|
+| **检索（基线）** | **7/8** | 18 | 35% | 原行为 |
+| 全扫 + 删无后果词行 | **3/8** | 11 | — | 灾难：删掉了「条件前半句」 |
+| 全扫 + 只标记 | **5/8** | 23 | 54% | 噪声压不住，行数 23 |
+| 全扫 + 改提示词 | **5/8** | 18 | — | 行数降回 18，但命中没回来 |
+| **最终：默认检索 + 全扫开关** | **14/18（三份）** | — | — | 负例 3/3 · flaky 0 · 门禁通过 |
+
+### 结论：全扫不适合替代检索
+
+**关键证据**：全扫掉的那 4 题，表里**一行相关的都没有**：
+
+| 题 | 期望页 | 全扫后表里页 |
+|---|---|---|
+| `bj-cap`（最高限价） | [3,8,26,43] | **[]** |
+| `bj-validity`（投标有效期） | [8,18,26] | **[]** |
+| `bj-decrypt`（解密） | [8] | **[]** |
+| `bj-price`（评标基准价） | [33] | **[]** |
+
+**原因不是噪声，是检索 query 的第二个作用被忽略了**：
+
+```
+query = "否则投标无效 投标无效 无效投标 废标 否决 实质性 拒收 不予受理 资格
+         最高限价 预算 超过 报价"
+```
+
+里面「最高限价 / 预算 / 超过 / 报价」不只是过滤条件，还在**告诉模型该找什么**。
+全扫只有一句「找废标条件」，而「最高限价」本身不是废标条件 → 模型不抽。
+
+**所以 query 承担两件事：召回 + 任务提示。全扫只保留了「看全部」，丢了「提示」。**
+
+### 最终形态（2026-11-26 阶段 0→1 已改）
+
+见 `docs/计划/实验树.md`。生产默认 **B1**：
+
+```python
+TENDER_FEIBIAO = scan_matchback   # 默认（可不设）
+# → _pack_for_scan → 每包 _extract(FeibiaoTable)
+# → _relink_feibiao_rows / match_back（代码写 refs）
+# → _dedup_feibiao → 无后果词只标不删
+
+TENDER_FEIBIAO = retrieve         # 回退 A：旧检索 + query 提示
+TENDER_FEIBIAO = scan             # B0：全扫但不回链
+TENDER_FEIBIAO = scan_matchback_hint  # B2：B1 + 限价等任务提示
+```
+
+实验期先不更新门禁基线；用 `retrieve` 双跑对照。
+
+---
+
 ## 五、踩的坑（都是真 bug）
 
 ### 坑 1：`response_format` 被 DeepSeek 拒绝
@@ -218,6 +267,35 @@ covered = [c for c in candidates if any(c["id"] == cc["id"] for cc in cands)]
 **原因**：`data/regression/*/r1.json` 的 `tables` 键是 `feibiao / pingfen / cailiao / kongwei / shijian / hetong`，我用了中文表名去取。
 
 **修**：`CANDIDATE_WORDS` 的键改成英文，显示时映射回中文。
+
+### 坑 5：行级校验按 condition 直接删行 → 正例 14/18 → 3/18
+
+第一版校验：`condition` 里没有后果词就删掉。
+
+**为什么错**：全扫模式下模型常把一条条件拆成两句——
+「投标人应按资料表规定的金额交纳投标保证金」+「未交纳的，投标无效」。
+前半句**单独看不含后果词**，但它是条件的一部分。删掉它，`bj-bond` 这类题就找不到入口条款。
+
+改成「只标记不删」（note 加 `[无后果词·待确认]`），交给 `tier_of` 分档。
+
+### 坑 6：改进的提示词误用到检索模式 → 正例 14/18 → 13/18
+
+全扫时为抑制噪声加的提示词：
+
+```
+注意：这一段包含很多条款，其中只有少数几条会导致投标无效
+……抽 0 条也是正确答案
+```
+
+**在检索模式下是有害的**——检索只给 8 条高相关条款，模型被「只有少数几条」「抽 0 条也对」一劝，就少抽了。实测正例 14 → 13、★ 覆盖 3 → 2。
+
+**修**：检索模式用原版提示词，强化版只给全扫分支。
+
+### 坑 7：`last.json` 被单文档跑反复覆盖
+
+`eval/run_regression.py --docs beijing_road` 会把这个单文档结果写成新基线，之后全量跑就是拿三份去比一份，报出莫名其妙的退化（或者假通过）。
+
+**修**：跑单份前先 `git checkout -- eval/regression/last.json`，跑完再恢复。
 
 ### 坑 4：候选词表定义太宽，覆盖率被腰斩
 
@@ -301,17 +379,19 @@ if not any(k in condition for k in CONSEQ):
 
 | 顺序 | 做什么 | 工期 | 预期 |
 |---|---|---|---|
-| 1 | 全扫接进 `node_feibiao`（替代检索） | 半天 | 废标覆盖率 14–35% → 54–71% |
-| 2 | 行级校验（不含后果词的行降级） | 1 小时 | 挡掉 25% 噪声 |
-| 3 | 重跑门禁 | 15 分钟 | 看 21 题掉不掉（行数变多可能影响 expect_pages 交集） |
-| 4 | 材料表 / 合同表同样处理 | 1 天 | 同上 |
-| 5 | 崇左 refs 匹配为什么这么差 | 半天 | 如果还要用检索就得查 |
+| 1 | ~~全扫接进 node_feibiao~~ | ✅ 默认 B1 + match_back（阶段 0→1） | 见实验树 |
+| 2 | 双跑指纹 A vs B1，决定是否升基线 | 0.5 天 | 正例/覆盖/负例 |
+| 3 | 若正例掉点 → 开 B2 任务提示 | 0.5 天 | 限价/有效期等 |
+| 4 | 材料表 / 合同表同样处理 | 冻结 | 先稳住废标线 |
+| 5 | 崇左 refs 匹配为什么这么差 | 半天 | 检索回退路径仍相关 |
 
 ### 相关文件
 
 | 文件 | 作用 |
 |---|---|
-| `eval/coverage.py` | 算输出覆盖率（三张表） |
-| `eval/mapreduce_probe.py` | 全扫探针（打包 → Map → 匹配 → 去重 → 算覆盖） |
-| `tender/clauses.py` | 条款树（打包的输入） |
+| `docs/计划/实验树.md` | 方案 ID / 默认叶子 / 回退 |
+| `tender/workflow.py` | 生产 B1：`feibiao_mode` / `_match_back` / `node_feibiao` |
+| `eval/metrics/coverage.py` | 算输出覆盖率（三张表） |
+| `eval/metrics/mapreduce_probe.py` | 全扫探针（覆盖率对照） |
+| `tender/clauses.py` | 条款树（探针打包输入） |
 | `tender/tiers.py` `MUST_FAIL` | 候选词表（也是校验词表） |

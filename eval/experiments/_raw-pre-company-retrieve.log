@@ -1,0 +1,12 @@
+
+=== beijing_road / retrieve ===
+Loading weights:   0%|          | 0/71 [00:00<?, ?it/s]Loading weights: 100%|██████████| 71/71 [00:00<00:00, 13508.53it/s]
+  → 29 条  /Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/beijing_road.json
+
+=== chongzuo_green / retrieve ===
+  → 38 条  /Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/chongzuo_green.json
+
+=== wenling_video / retrieve ===
+  → 23 条  /Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/wenling_video.json
+
+输出目录: /Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914

@@ -1,0 +1,21 @@
+{
+  "mode": "scan_matchback_hint",
+  "at": "20261126-025937",
+  "docs": {
+    "beijing_road": {
+      "n": 41,
+      "elapsed_s": 8.0,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-scan_matchback_hint-20261126-025937/beijing_road.json"
+    },
+    "chongzuo_green": {
+      "n": 87,
+      "elapsed_s": 21.3,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-scan_matchback_hint-20261126-025937/chongzuo_green.json"
+    },
+    "wenling_video": {
+      "n": 65,
+      "elapsed_s": 9.6,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-scan_matchback_hint-20261126-025937/wenling_video.json"
+    }
+  }
+}

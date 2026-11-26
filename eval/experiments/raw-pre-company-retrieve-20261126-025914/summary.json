@@ -1,0 +1,21 @@
+{
+  "mode": "retrieve",
+  "at": "20261126-025914",
+  "docs": {
+    "beijing_road": {
+      "n": 29,
+      "elapsed_s": 3.7,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/beijing_road.json"
+    },
+    "chongzuo_green": {
+      "n": 38,
+      "elapsed_s": 7.0,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/chongzuo_green.json"
+    },
+    "wenling_video": {
+      "n": 23,
+      "elapsed_s": 2.6,
+      "path": "/Users/ning/Desktop/tender-lint/eval/experiments/raw-pre-company-retrieve-20261126-025914/wenling_video.json"
+    }
+  }
+}

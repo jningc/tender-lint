@@ -1,0 +1,173 @@
+{
+  "_说明": "废标原料层 L0（2026-11-26）。只测「条件原文是否抽到 + 页对」，不测 company/verdict。用于 B2（scan_matchback_hint）研究；通过后才可 --update-baseline 换掉 v1 旧尺。设计说明见 docs/计划/废标原料与题集重建.md。旧 questions.json 18+3 冻结为兼容回归，不作为 B2 原料判红尺。",
+  "_schema": {
+    "id": "唯一标识，前缀 L0- + 文档缩写",
+    "doc": "beijing_road / chongzuo_green / wenling_video",
+    "tables": "仅废标对照（原料落表）",
+    "keyword": "条目正文须含子串",
+    "kind": "positive / negative",
+    "expect_pages": "页码交集即 hit；故意收窄以挡错条款",
+    "expect_verdict": "L0 一律不设",
+    "note": "验什么",
+    "evidence": "原文依据"
+  },
+  "questions": [
+    {
+      "id": "L0-bj-cap-value",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "最高限价",
+      "kind": "positive",
+      "expect_pages": [3, 8, 43],
+      "note": "原料须抽出限价数值或分路限价表；不要求 verdict",
+      "evidence": "p3 01 包最高限价；p8 每条路不能超过该道路最高限价；p43 分路最高限价表"
+    },
+    {
+      "id": "L0-bj-cap-void",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "最高限价",
+      "kind": "positive",
+      "expect_pages": [26],
+      "note": "符合性审查「未超过…最高限价」类后果/审查句单独一题，避免只抽到公告数字却漏审查条",
+      "evidence": "p26 投标报价未超过招标文件中规定的…最高限价"
+    },
+    {
+      "id": "L0-bj-bond-amt",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "投标保证金",
+      "kind": "positive",
+      "expect_pages": [8, 17],
+      "note": "金额或未按要求缴纳即无效；不含材料表",
+      "evidence": "p8 01包：8000元；p17 未按上述要求缴纳…投标无效"
+    },
+    {
+      "id": "L0-bj-validity",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "投标有效期",
+      "kind": "positive",
+      "expect_pages": [8, 18, 26],
+      "note": "天数或不足期限即无效；只认废标表",
+      "evidence": "p8 90日历天；p18 少于规定期限…无效；p26 承诺有效期满足…"
+    },
+    {
+      "id": "L0-bj-qual",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "乙级",
+      "kind": "positive",
+      "expect_pages": [4, 24, 25],
+      "note": "市政公用监理乙级资质句",
+      "evidence": "p4/p24/p25 乙级及以上监理资质"
+    },
+    {
+      "id": "L0-bj-director-gate",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "总监理工程师",
+      "kind": "positive",
+      "expect_pages": [4, 24, 25],
+      "note": "资格审查总监条；页故意不含 p41（履约换人），错抽履约章算 miss",
+      "evidence": "p4/p24/p25 市政公用+任命书+注册单位一致；非 p41 履约更换"
+    },
+    {
+      "id": "L0-bj-decrypt",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "解密",
+      "kind": "positive",
+      "expect_pages": [8, 19],
+      "note": "解密时限或解密失败视为无效；原料层从废标表验",
+      "evidence": "p8 解密时间30分钟；p19 解密失败视为投标无效"
+    },
+    {
+      "id": "L0-cz-bond-free",
+      "doc": "chongzuo_green",
+      "tables": ["废标对照"],
+      "keyword": "不收取投标保证金",
+      "kind": "positive",
+      "expect_pages": [6, 25],
+      "note": "明确不收取（取值类，非「未交即废」）",
+      "evidence": "p6/p25 本项目不收取投标保证金"
+    },
+    {
+      "id": "L0-cz-cap",
+      "doc": "chongzuo_green",
+      "tables": ["废标对照"],
+      "keyword": "最高限价",
+      "kind": "positive",
+      "expect_pages": [3],
+      "note": "公告最高限价数值出现在废标原料",
+      "evidence": "p3 最高限价：2263.76 万元"
+    },
+    {
+      "id": "L0-cz-validity",
+      "doc": "chongzuo_green",
+      "tables": ["废标对照"],
+      "keyword": "投标有效期",
+      "kind": "positive",
+      "expect_pages": [25],
+      "note": "有效期天数",
+      "evidence": "p25 自投标截止之日起90日"
+    },
+    {
+      "id": "L0-wl-bond-free",
+      "doc": "wenling_video",
+      "tables": ["废标对照"],
+      "keyword": "不收取投标保证金",
+      "kind": "positive",
+      "expect_pages": [5],
+      "note": "温岭不收取投标保证金",
+      "evidence": "p5 本项目不收取投标保证金"
+    },
+    {
+      "id": "L0-wl-budget",
+      "doc": "wenling_video",
+      "tables": ["废标对照"],
+      "keyword": "预算",
+      "kind": "positive",
+      "expect_pages": [3],
+      "note": "温岭公告预算/限价信息；旧 wl-cap 用预算因最高限价为斜杠",
+      "evidence": "p3 预算总额：7951928 元"
+    },
+    {
+      "id": "L0-wl-validity",
+      "doc": "wenling_video",
+      "tables": ["废标对照"],
+      "keyword": "投标有效期",
+      "kind": "positive",
+      "expect_pages": [8, 13],
+      "note": "有效期或不足拒绝；只认废标表",
+      "evidence": "p8 自投标截止日起90天；p13 有效期不足…拒绝"
+    },
+    {
+      "id": "L0-bj-neg-perf-bond",
+      "doc": "beijing_road",
+      "tables": ["废标对照"],
+      "keyword": "履约保证金",
+      "kind": "negative",
+      "note": "履约保证金不得进废标原料表（与格式章不扫一致）",
+      "evidence": "合同/履约章内容，不应出现在废标对照"
+    },
+    {
+      "id": "L0-cz-neg-perf-bond",
+      "doc": "chongzuo_green",
+      "tables": ["废标对照"],
+      "keyword": "履约保证金",
+      "kind": "negative",
+      "note": "同 L0-bj-neg-perf-bond",
+      "evidence": "p16 履约保证金属合同履约，非废标条件"
+    },
+    {
+      "id": "L0-wl-neg-perf-bond",
+      "doc": "wenling_video",
+      "tables": ["废标对照"],
+      "keyword": "履约保证金",
+      "kind": "negative",
+      "note": "同 L0-bj-neg-perf-bond；原料若抽到「不收取」履约金进废标表仍算负例失败",
+      "evidence": "p8 履约保证金：不收取 — 属合同侧，不应进废标对照"
+    }
+  ]
+}
