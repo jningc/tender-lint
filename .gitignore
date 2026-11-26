@@ -18,3 +18,9 @@ data/regression/
 data/clause_tree/
 eval/regression/run-*.json
 eval/review.html
+
+# 本地临时与演示产物
+*.bak-*
+.cursor/debug-*.log
+sample/实验.html
+sample/输出形式示意.html
