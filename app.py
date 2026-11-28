@@ -21,14 +21,31 @@ SAMPLE = {
     "温岭雪亮工程": "sample/wenling_video.pdf",
 }
 
-TABS = [
-    ("feibiao", "废标对照"),
-    ("pingfen", "评分对照"),
-    ("cailiao", "材料对照"),
-    ("kongwei", "空位对照"),
-    ("shijian", "时间节点"),
-    ("hetong", "合同要点"),
+BLOCKS = [
+    (("门槛与废标", "资格门槛"), "资格门槛"),
+    (("门槛与废标", "废标检查"), "废标检查"),
+    (("应交清单", "证明文件"), "证明文件"),
+    (("应交清单", "表单"), "表单"),
+    (("关键时间",), "关键时间"),
+    (("评分标准",), "评分标准"),
+    (("中标后合同",), "中标后合同"),
 ]
+
+
+def _block_rows(result: dict, path: tuple) -> list:
+    node = result
+    for key in path:
+        if not isinstance(node, dict):
+            return []
+        node = node.get(key)
+    return node if isinstance(node, list) else []
+
+
+def _row_label(row: dict, index: int) -> str:
+    return (
+        row.get("条件") or row.get("名称") or row.get("节点")
+        or row.get("分项") or row.get("项") or f"第{index + 1}行"
+    )
 
 
 def _verdict_style(v: str) -> str:
@@ -44,12 +61,12 @@ def _verdict_style(v: str) -> str:
 def _export_xlsx(result: dict) -> bytes:
     wb = Workbook()
     first = True
-    for key, title in TABS:
+    for path, title in BLOCKS:
         ws = wb.active if first else wb.create_sheet(title)
         if first:
             ws.title = title
             first = False
-        rows = result.get(key) or []
+        rows = _block_rows(result, path)
         if not rows:
             ws.append(["空"])
             continue
@@ -95,7 +112,7 @@ def _show_refs(pdf_path: str, refs: list, mode: str) -> None:
 def main():
     st.set_page_config(page_title="招标文件核对", layout="wide")
     st.title("招标文件核对")
-    st.caption("投标前把招标文件读一遍：废标、评分、材料、空位。点一行看原件黄框。演示数据，不是真投标。")
+    st.caption("投标前把招标文件读一遍：门槛、清单、时间和评分。点一行看原件黄框。演示数据，不是真投标。")
 
     if "result" not in st.session_state:
         st.session_state.result = None
@@ -139,18 +156,18 @@ def main():
 
     left, right = st.columns([1.15, 0.85])
     with left:
-        names = [t[1] for t in TABS] + ["提问"]
+        names = [t[1] for t in BLOCKS] + ["提问"]
         tab_objs = st.tabs(names)
-        for i, (key, title) in enumerate(TABS):
+        for i, (path, title) in enumerate(BLOCKS):
             with tab_objs[i]:
-                rows = result.get(key) or []
+                rows = _block_rows(result, path)
                 st.caption(f"{title} {len(rows)} 条")
                 for j, row in enumerate(rows):
-                    label = row.get("condition") or row.get("item") or row.get("material") or row.get("form") or row.get("name") or f"第{j+1}行"
-                    verdict = row.get("verdict")
-                    prefix = "★ " if row.get("star") else ""
+                    label = _row_label(row, j)
+                    verdict = row.get("判定")
+                    prefix = "★ " if row.get("星标") else ""
                     head = f"{prefix}{_verdict_style(verdict) + ' · ' if verdict else ''}{label}"
-                    if st.button(head, key=f"{key}-{j}", use_container_width=True):
+                    if st.button(head, key=f"{title}-{j}", use_container_width=True):
                         st.session_state.picked = row
         with tab_objs[-1]:
             q = st.text_input("只问这份文件", placeholder="例如：投标保证金多少？能不能联合体投标？")

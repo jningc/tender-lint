@@ -10,7 +10,7 @@ from tender.tiers import fill, kind_of, tier_of
 def _row(condition="", text="", verdict="人工看", refs=None):
     if refs is None:
         refs = [SimpleNamespace(text=text)] if text else []
-    return SimpleNamespace(condition=condition, note="", verdict=verdict,
+    return SimpleNamespace(条件=condition, 备注="", 判定=verdict,
                            refs=refs, kind="", tier="", star=False)
 
 
@@ -92,11 +92,11 @@ def test_stamp_roles_is_idempotent_and_respects_existing():
     assert refs[0].role == "无效句"
 
 
-def test_feibiao_roles_split_by_kind():
-    from tender.tiers import stamp_feibiao_roles
+def test_menkan_roles_split_by_kind():
+    from tender.tiers import stamp_menkan_roles
     a = SimpleNamespace(kind="资格门槛", refs=[SimpleNamespace(role="")])
     b = SimpleNamespace(kind="无效情形", refs=[SimpleNamespace(role="")])
-    stamp_feibiao_roles([a, b])
+    stamp_menkan_roles([a, b])
     assert a.refs[0].role == "资格句"
     assert b.refs[0].role == "无效句"
 
@@ -117,13 +117,13 @@ def test_subjective_score_is_not_estimated():
     """主观分不能给预估——评委会裁量，模型估值会被当真。"""
     from tender.tiers import fill_pingfen
     rows = [
-        SimpleNamespace(standard="方案合理、内容完整，得 8 分", nature="", estimate="8 分", item="实施方案", refs=[]),
-        SimpleNamespace(standard="每个 2 分，满分 4 分", nature="", estimate="4 分", item="业绩", refs=[]),
+        SimpleNamespace(标准="方案合理、内容完整，得 8 分", 性质="", 预估="8 分", 分项="实施方案", refs=[]),
+        SimpleNamespace(标准="每个 2 分，满分 4 分", 性质="", 预估="4 分", 分项="业绩", refs=[]),
     ]
     fill_pingfen(rows)
-    assert rows[0].nature == "主观" and rows[0].estimate == ""
-    assert rows[1].nature == "客观" and rows[1].estimate == "4 分"
+    assert rows[0].性质 == "主观" and rows[0].预估 == ""
+    assert rows[1].性质 == "客观" and rows[1].预估 == "4 分"
 
 
 def _row_std(std):
-    return SimpleNamespace(standard=std, estimate="", item="", nature="", refs=[])
+    return SimpleNamespace(标准=std, 预估="", 分项="", 性质="", refs=[])

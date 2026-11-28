@@ -125,7 +125,7 @@ def check_cross_ref(clause, sections: list) -> Check:
 def check_table_exclusive(clause, finding) -> Check:
     """履约/质量保证金是合同约束，不是废标条件——除非原文写明不提交即无效。"""
     text = clause.text or ""
-    if not any(k in text for k in ("履约保证金", "质量保证金")) or finding.table != "废标对照":
+    if not any(k in text for k in ("履约保证金", "质量保证金")) or finding.table != "门槛与废标":
         return Check(name="table_exclusive", ok=True, detail="不涉及")
     invalid = ("投标无效", "废标", "不提交", "未提交", "拒不提交", "拒绝提交")
     if any(w in text for w in invalid) or finding.verdict == "不满足":
@@ -160,22 +160,32 @@ def run(cmp: CompareResult, ex: ExtractResult, texts: dict[int, str] | None = No
     return out
 
 
+def _gate_lists(rows: dict) -> list[tuple[str, list]]:
+    """门槛与废标的两个分组，列表是原对象，删行会写回去。"""
+    gate = rows.get("门槛与废标")
+    if not isinstance(gate, dict):
+        return []
+    out = []
+    for key in ("资格门槛", "废标检查"):
+        gate.setdefault(key, [])
+        out.append((key, gate[key]))
+    return out
+
+
 def scan_exclusive(ex: ExtractResult) -> list[dict]:
-    """行级扫串表：履约/质量保证金不该出现在废标对照。
+    """行级扫串表：履约/质量保证金不该出现在门槛与废标。
 
     必须按**行**扫而不是按 finding 扫——没有 bbox 的行进不了契约，也就不会变成
     Finding，只查 finding 会让这类行整批逃过校验（44% 的行没有框）。
     """
     out = []
     invalid = ("投标无效", "废标", "不提交", "未提交", "拒不提交", "拒绝提交")
-    for table, rows in ex.rows.items():
-        if table != "feibiao":
-            continue
+    for _, rows in _gate_lists(ex.rows):
         for row in rows:
-            text = "；".join(str(row.get(k) or "") for k in ("condition", "note", "company"))
+            text = "；".join(str(row.get(k) or "") for k in ("条件", "备注"))
             if not any(k in text for k in ("履约保证金", "质量保证金")):
                 continue
-            if any(w in text for w in invalid) or row.get("verdict") == "不满足":
+            if any(w in text for w in invalid) or row.get("判定") == "不满足":
                 continue
             out.append({"row": row, "reason": "履约/质量保证金是合同约束，不该进废标表"})
     return out
@@ -189,18 +199,18 @@ def apply(verified: list, ex: ExtractResult, enforce: bool = True) -> dict:
 
     # 1) 行级串表（不依赖 bbox/finding）
     flagged = {id(item["row"]): item["reason"] for item in scan_exclusive(ex)}
-    for table, rows in ex.rows.items():
+    for key, rows in _gate_lists(ex.rows):
         keep = []
         for row in rows:
             if id(row) in flagged:
                 changes["moved_out"].append(
-                    {"row": {k: row.get(k) for k in ("condition", "material", "item") if row.get(k)},
-                     "table": table, "reason": flagged[id(row)]})
-                ex.dropped.setdefault(table, []).append(
-                    {"missing": ["verdict"], "raw": row, "reason": "table_exclusive"})
+                    {"row": {k: row.get(k) for k in ("条件", "名称", "分项") if row.get(k)},
+                     "table": "门槛与废标", "reason": flagged[id(row)]})
+                ex.dropped.setdefault("门槛与废标", []).append(
+                    {"missing": ["判定"], "raw": row, "reason": "table_exclusive"})
                 continue
             keep.append(row)
-        ex.rows[table] = keep
+        ex.rows["门槛与废标"][key] = keep
 
     # 2) 证据不足（只对进了契约的行：它们才有 finding 与 clause）
     failed = {v.finding_id: [c.name for c in v.checks if not c.ok]
@@ -209,11 +219,11 @@ def apply(verified: list, ex: ExtractResult, enforce: bool = True) -> dict:
         if "table_exclusive" in names:
             continue
         row = ex.row_of.get(cid)
-        if row is None or "verdict" not in row:
+        if row is None or "判定" not in row:
             continue
-        row["verdict"] = "人工看"
+        row["判定"] = "人工看"
         tag = "校验退回：" + "、".join(names)
-        row["note"] = f"{row.get('note') or ''}；{tag}".strip("；")
+        row["备注"] = f"{row.get('备注') or ''}；{tag}".strip("；")
         changes["downgraded"].append({"clause_id": cid, "checks": names})
     return changes
 

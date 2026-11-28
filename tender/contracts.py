@@ -18,20 +18,20 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 # 条款类型 = 它该落哪张表，一对一，不许多开
-ClauseType = Literal["废标", "评分", "材料", "空位", "时间", "合同"]
-TableName = Literal["废标对照", "评分对照", "材料对照", "空位对照", "时间节点", "合同要点"]
+ClauseType = Literal["门槛与废标", "证明文件", "表单", "关键时间", "评分标准", "中标后合同"]
+TableName = Literal["门槛与废标", "证明文件", "表单", "关键时间", "评分标准", "中标后合同"]
 Verdict = Literal["满足", "不满足", "人工看", "无须提供"]
 Source = Literal["rule", "model", "follow", "manual"]
 CheckName = Literal["page_exists", "text_contains", "cross_ref_section",
                     "value_normalized", "table_exclusive"]
 
 TYPE_TO_TABLE: dict[str, str] = {
-    "废标": "废标对照",
-    "评分": "评分对照",
-    "材料": "材料对照",
-    "空位": "空位对照",
-    "时间": "时间节点",
-    "合同": "合同要点",
+    "门槛与废标": "门槛与废标",
+    "证明文件": "证明文件",
+    "表单": "表单",
+    "关键时间": "关键时间",
+    "评分标准": "评分标准",
+    "中标后合同": "中标后合同",
 }
 
 
@@ -160,7 +160,7 @@ def is_clause_level(ev: Evidence, page_height: float = 842.0) -> bool:
 
 
 def table_matches(clause: Clause, finding: Finding) -> bool:
-    """条款类型与落表是否一致（废标只许落废标对照）。"""
+    """条款类型与落表是否一致（门槛与废标只许落门槛与废标）。"""
     return TYPE_TO_TABLE[clause.type] == finding.table
 
 

@@ -24,12 +24,12 @@ HERE = Path(__file__).resolve().parent
 
 #: 六张表 → 本体里的类（表是输出格式，类是语义）
 TYPE_TO_CLASS = {
-    "废标": "DisqualificationCondition",
-    "评分": "ScoringItem",
-    "材料": "RequiredMaterial",
-    "空位": "BlankField",
-    "时间": "Deadline",
-    "合同": "ContractTerm",
+    "门槛与废标": "DisqualificationCondition",
+    "评分标准": "ScoringItem",
+    "证明文件": "RequiredMaterial",
+    "表单": "BlankField",
+    "关键时间": "Deadline",
+    "中标后合同": "ContractTerm",
 }
 
 

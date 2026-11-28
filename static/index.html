@@ -1539,7 +1539,7 @@ function byPage(rows) {
 }
 
 function fillFromReport(report) {
-  /* 页面只读装配结果。六表原始行仍在 job.tables，不直接铺到导航上。 */
+  /* 页面只读报告。 */
   report = report || {};
   const gate = report["门槛与废标"] || {};
   const list = report["应交清单"] || {};
@@ -2391,7 +2391,7 @@ function applyJob(job) {
   setBusy(job.status === "running");
   showError(job.status === "error" ? job.error : "");
   const sheets = (job.report && job.report["评分表"]) || [];
-  const sig = JSON.stringify(job.tables || {}) + "|" + (job.missing || []).join(",")
+  const sig = JSON.stringify(job.report || {}) + "|" + (job.missing || []).join(",")
     + "|" + sheets.map(function (sheet) { return sheet.id; }).join(",");
   if (sig === tableSig) return;
   tableSig = sig;

@@ -1,7 +1,7 @@
 """v2 四段流水线的入口：解析 → 抽取 → 比对 → 校验。
 
-返回与 v1 同形状的 dict（六表 + dropped/degraded + sections），所以
-`render_tables`、`app.py`、`main.py`、`eval/compare.py` 都不用改。
+返回报告结构（门槛与废标、应交清单、关键时间、评分标准、中标后合同），
+外加索引挂上的评分表和事项卡。
 四段的中间产物落盘到 `data/step_output/<stem>/v2/`，这是「哪一步错了」的唯一来源。
 """
 
@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from tender.stages import compare_stage, extract_stage, parse_stage, verify_stage
-from tender.workflow import _progress_cb, load_company
+from tender.workflow import _progress_cb, attach_appendix, load_company
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLES = extract_stage.TABLES
@@ -78,7 +78,11 @@ def _run(pdf_path, company_path, reuse_index: bool) -> dict:
         "company": company,
         "sections": [s.model_dump() for s in doc.sections],
         "missing": ex.missing,
-        **{table: ex.rows.get(table) or [] for table in TABLES},
+        "门槛与废标": ex.rows.get("门槛与废标") or {"资格门槛": [], "废标检查": []},
+        "应交清单": ex.rows.get("应交清单") or {"证明文件": [], "表单": []},
+        "关键时间": ex.rows.get("关键时间") or [],
+        "评分标准": ex.rows.get("评分标准") or [],
+        "中标后合同": ex.rows.get("中标后合同") or [],
         "dropped": ex.dropped,
         "degraded": ex.degraded,
         "index": index,
@@ -95,4 +99,5 @@ def _run(pdf_path, company_path, reuse_index: bool) -> dict:
             "verified": vsum,
         },
     }
+    attach_appendix(result, index)
     return result

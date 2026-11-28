@@ -16,9 +16,9 @@
       "id": "bj-bond",
       "doc": "beijing_road",
       "tables": [
-        "废标对照",
-        "材料对照",
-        "应交清单"
+        "门槛与废标",
+        "证明文件",
+        "表单"
       ],
       "keyword": "投标保证金",
       "kind": "positive",
@@ -35,7 +35,7 @@
       "id": "bj-director",
       "doc": "beijing_road",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "总监理工程师",
       "kind": "positive",
@@ -51,7 +51,7 @@
       "id": "bj-qualification",
       "doc": "beijing_road",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "乙级",
       "kind": "positive",
@@ -67,9 +67,9 @@
       "id": "bj-material-bond",
       "doc": "beijing_road",
       "tables": [
-        "材料对照",
-        "应交清单",
-        "废标对照"
+        "证明文件",
+        "表单",
+        "门槛与废标"
       ],
       "keyword": "投标保证金",
       "kind": "positive",
@@ -85,7 +85,7 @@
       "id": "bj-cap",
       "doc": "beijing_road",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "最高限价",
       "kind": "positive",
@@ -103,10 +103,10 @@
       "id": "bj-validity",
       "doc": "beijing_road",
       "tables": [
-        "废标对照",
-        "时间节点",
-        "材料对照",
-        "应交清单"
+        "门槛与废标",
+        "关键时间",
+        "证明文件",
+        "表单"
       ],
       "keyword": "投标有效期",
       "kind": "positive",
@@ -123,8 +123,8 @@
       "id": "bj-decrypt",
       "doc": "beijing_road",
       "tables": [
-        "时间节点",
-        "废标对照"
+        "关键时间",
+        "门槛与废标"
       ],
       "keyword": "解密",
       "kind": "positive",
@@ -139,7 +139,7 @@
       "id": "bj-price",
       "doc": "beijing_road",
       "tables": [
-        "评分对照"
+        "评分标准"
       ],
       "keyword": "评标基准价",
       "kind": "positive",
@@ -153,7 +153,7 @@
       "id": "bj-neg-perf-bond",
       "doc": "beijing_road",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "履约保证金",
       "kind": "negative",
@@ -165,9 +165,9 @@
       "id": "cz-bond",
       "doc": "chongzuo_green",
       "tables": [
-        "废标对照",
-        "材料对照",
-        "应交清单"
+        "门槛与废标",
+        "证明文件",
+        "表单"
       ],
       "keyword": "投标保证金",
       "kind": "positive",
@@ -187,7 +187,7 @@
       "id": "cz-cap",
       "doc": "chongzuo_green",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "最高限价",
       "kind": "positive",
@@ -204,7 +204,7 @@
       "id": "cz-price",
       "doc": "chongzuo_green",
       "tables": [
-        "评分对照"
+        "评分标准"
       ],
       "keyword": "评标基准价",
       "kind": "positive",
@@ -219,7 +219,7 @@
       "id": "cz-perf-bond",
       "doc": "chongzuo_green",
       "tables": [
-        "合同要点"
+        "中标后合同"
       ],
       "keyword": "履约保证金",
       "kind": "positive",
@@ -235,8 +235,8 @@
       "id": "cz-format-bid-sheet",
       "doc": "chongzuo_green",
       "tables": [
-        "空位对照",
-        "应交清单"
+        "表单",
+        "证明文件"
       ],
       "keyword": "开标一览表",
       "kind": "positive",
@@ -251,7 +251,7 @@
       "id": "cz-neg-perf-bond",
       "doc": "chongzuo_green",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "履约保证金",
       "kind": "negative",
@@ -263,9 +263,9 @@
       "id": "wl-bond",
       "doc": "wenling_video",
       "tables": [
-        "废标对照",
-        "材料对照",
-        "应交清单"
+        "门槛与废标",
+        "证明文件",
+        "表单"
       ],
       "keyword": "投标保证金",
       "kind": "positive",
@@ -283,7 +283,7 @@
       "id": "wl-cap",
       "doc": "wenling_video",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "预算",
       "kind": "positive",
@@ -301,8 +301,8 @@
       "id": "wl-validity",
       "doc": "wenling_video",
       "tables": [
-        "废标对照",
-        "时间节点"
+        "门槛与废标",
+        "关键时间"
       ],
       "keyword": "投标有效期",
       "kind": "positive",
@@ -318,7 +318,7 @@
       "id": "wl-price",
       "doc": "wenling_video",
       "tables": [
-        "评分对照"
+        "评分标准"
       ],
       "keyword": "评标基准价",
       "kind": "positive",
@@ -332,7 +332,7 @@
       "id": "wl-perf-bond",
       "doc": "wenling_video",
       "tables": [
-        "合同要点"
+        "中标后合同"
       ],
       "keyword": "履约保证金",
       "kind": "positive",
@@ -348,7 +348,7 @@
       "id": "wl-neg-perf-bond",
       "doc": "wenling_video",
       "tables": [
-        "废标对照"
+        "门槛与废标"
       ],
       "keyword": "履约保证金",
       "kind": "negative",

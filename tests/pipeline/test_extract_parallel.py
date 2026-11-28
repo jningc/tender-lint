@@ -19,7 +19,7 @@ def _fake_node(name, delay=0.15):
         time.sleep(delay)
         rows = [{name: f"{name}-row", "refs": [{"page": 3, "bbox": [10, 10, 20, 20], "text": "t"}]}]
         out = {name: rows, "dropped": {name: []}, "degraded": {name: []}}
-        if name == "feibiao":
+        if name == "门槛与废标":
             out["missing"] = []
         return copy.deepcopy(out)
 

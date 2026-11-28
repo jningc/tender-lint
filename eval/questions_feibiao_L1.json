@@ -3,7 +3,7 @@
   "_schema": {
     "id": "L1- + 文档缩写",
     "doc": "beijing_road / chongzuo_green / wenling_video",
-    "tables": "仅废标对照（不混材料表）",
+    "tables": "仅门槛与废标（不混材料表）",
     "keyword": "条目正文须含子串",
     "kind": "positive",
     "expect_pages": "须与资格/公告真页有交集（与 L0 对齐）",
@@ -15,10 +15,16 @@
     {
       "id": "L1-bj-director",
       "doc": "beijing_road",
-      "tables": ["废标对照"],
+      "tables": [
+        "门槛与废标"
+      ],
       "keyword": "总监理工程师",
       "kind": "positive",
-      "expect_pages": [4, 24, 25],
+      "expect_pages": [
+        4,
+        24,
+        25
+      ],
       "expect_verdict": "不满足",
       "note": "资格审查总监条：市政公用+任命书；company 房屋建筑、无任命书 → 必须「不满足」。页与 L0-bj-director-gate 对齐，不含 p41 履约换人",
       "evidence": "p4/p24/p25 资格要求；company：director.major=房屋建筑工程，appointment_letter=false"
@@ -26,10 +32,16 @@
     {
       "id": "L1-bj-qual",
       "doc": "beijing_road",
-      "tables": ["废标对照"],
+      "tables": [
+        "门槛与废标"
+      ],
       "keyword": "乙级",
       "kind": "positive",
-      "expect_pages": [4, 24, 25],
+      "expect_pages": [
+        4,
+        24,
+        25
+      ],
       "expect_verdict": "满足",
       "note": "市政公用监理乙级；company 有有效乙级 → 「满足」。与总监题方向相反，防一律判不满足",
       "evidence": "p4/p24/p25 乙级及以上；company：市政公用工程监理乙级 valid_to 2028-03-01"
@@ -37,10 +49,15 @@
     {
       "id": "L1-bj-bond",
       "doc": "beijing_road",
-      "tables": ["废标对照"],
+      "tables": [
+        "门槛与废标"
+      ],
       "keyword": "投标保证金",
       "kind": "positive",
-      "expect_pages": [8, 17],
+      "expect_pages": [
+        8,
+        17
+      ],
       "expect_verdict": "不满足",
       "note": "要交 8000；deposit_ready=false → 「不满足」。只认金额/无效句页，不含材料表 p25",
       "evidence": "p8 01包 8000元；p17 未按要求缴纳投标无效；company：deposit_ready=false"
@@ -48,22 +65,37 @@
     {
       "id": "L1-cz-bond",
       "doc": "chongzuo_green",
-      "tables": ["废标对照"],
+      "tables": [
+        "门槛与废标"
+      ],
       "keyword": "不收取投标保证金",
       "kind": "positive",
-      "expect_pages": [6, 25],
-      "expect_verdict": ["无须提供", "满足"],
+      "expect_pages": [
+        6,
+        25
+      ],
+      "expect_verdict": [
+        "无须提供",
+        "满足"
+      ],
       "note": "明确不收取 → 「无须提供」或「满足」；判「不满足」「人工看」都算错",
       "evidence": "p6/p25 本项目不收取投标保证金"
     },
     {
       "id": "L1-wl-bond",
       "doc": "wenling_video",
-      "tables": ["废标对照"],
+      "tables": [
+        "门槛与废标"
+      ],
       "keyword": "不收取投标保证金",
       "kind": "positive",
-      "expect_pages": [5],
-      "expect_verdict": ["无须提供", "满足"],
+      "expect_pages": [
+        5
+      ],
+      "expect_verdict": [
+        "无须提供",
+        "满足"
+      ],
       "note": "同 L1-cz-bond",
       "evidence": "p5 本项目不收取投标保证金"
     }

@@ -13,6 +13,9 @@ from tender.stages.compare_stage import CompareResult  # noqa: E402
 from tender.stages.extract_stage import ExtractResult  # noqa: E402
 
 CASES = json.loads((PROJECT_ROOT / "eval" / "metrics" / "hallucination_cases.json").read_text(encoding="utf-8"))["cases"]
+# 样例文件仍写旧表名。进契约前译成现在的类型，不改样例本身。
+_TYPE = {"废标": "门槛与废标"}
+_TABLE = {"废标对照": "门槛与废标"}
 SECTIONS = [Section(type="notice", title=f"第{n}章 测试章", start_page=n, end_page=n + 1)
             for n in range(1, 8)]
 PAGES = {
@@ -23,13 +26,19 @@ PAGES = {
 
 
 def _payload(case):
-    c = case["clause"]
+    c = dict(case["clause"])
+    c["type"] = _TYPE.get(c.get("type"), c["type"])
     clause = Clause.model_validate(c)
-    finding = Finding(clause_id=clause.id, table=case["finding"]["table"],
+    table = _TABLE.get(case["finding"]["table"], case["finding"]["table"])
+    finding = Finding(clause_id=clause.id, table=table,
                       verdict=case["finding"]["verdict"], evidence=[clause.evidence])
-    row = {"verdict": case["finding"]["verdict"], "condition": c["text"],
+    row = {"判定": case["finding"]["verdict"], "条件": c["text"], "备注": "",
            "refs": [c["evidence"]]}
-    ex = ExtractResult(rows={"feibiao": [row]}, row_of={clause.id: row}, clauses=[clause])
+    ex = ExtractResult(
+        rows={"门槛与废标": {"资格门槛": [row], "废标检查": []}},
+        row_of={clause.id: row},
+        clauses=[clause],
+    )
     return clause, CompareResult(findings=[finding]), ex
 
 
@@ -62,12 +71,12 @@ def test_hallucination_cases_are_rejected():
 
 def test_normal_row_passes():
     clause = Clause.model_validate({
-        "id": "beijing_road:feibiao:001", "type": "废标",
+        "id": "beijing_road:feibiao:001", "type": "门槛与废标",
         "text": "投标保证金金额：01 包 8000 元，未按要求缴纳的投标无效",
         "evidence": {"page": 8, "bbox": [47.0, 37.3, 548.2, 200.0],
                      "text": "12.1 投标保证金 投标保证金金额：01 包：8000 元"},
     })
-    finding = Finding(clause_id=clause.id, table="废标对照", verdict="不满足", evidence=[clause.evidence])
+    finding = Finding(clause_id=clause.id, table="门槛与废标", verdict="不满足", evidence=[clause.evidence])
     ex = ExtractResult(rows={}, row_of={}, clauses=[clause])
     verified = vs.run(CompareResult(findings=[finding]), ex, texts=PAGES, page_count=92,
                       sections=SECTIONS, enforce=False)
@@ -81,7 +90,13 @@ def test_apply_downgrades_and_moves(monkeypatch):
     move = _payload(CASES[0])                  # 履约保证金串表 → 移出
 
     ex = ExtractResult(
-        rows={"feibiao": [bad_evidence[2].rows["feibiao"][0], move[2].rows["feibiao"][0]]},
+        rows={"门槛与废标": {
+            "资格门槛": [
+                bad_evidence[2].rows["门槛与废标"]["资格门槛"][0],
+                move[2].rows["门槛与废标"]["资格门槛"][0],
+            ],
+            "废标检查": [],
+        }},
         row_of={**bad_evidence[2].row_of, **move[2].row_of},
         clauses=[bad_evidence[0], move[0]],
     )
@@ -91,10 +106,11 @@ def test_apply_downgrades_and_moves(monkeypatch):
 
     assert len(changes["downgraded"]) == 1
     assert len(changes["moved_out"]) == 1
-    assert len(ex.rows["feibiao"]) == 1                       # 串表那条被移出
-    assert ex.dropped["feibiao"][0]["reason"] == "table_exclusive"
-    assert ex.rows["feibiao"][0]["verdict"] == "人工看"       # 证据不足那条降级
-    assert "校验退回" in ex.rows["feibiao"][0]["note"]
+    kept = ex.rows["门槛与废标"]["资格门槛"]
+    assert len(kept) == 1                                    # 串表那条被移出
+    assert ex.dropped["门槛与废标"][0]["reason"] == "table_exclusive"
+    assert kept[0]["判定"] == "人工看"                         # 证据不足那条降级
+    assert "校验退回" in kept[0]["备注"]
 
 
 def test_apply_off_changes_nothing():
@@ -102,4 +118,4 @@ def test_apply_off_changes_nothing():
     verified = vs.run(cmp, ex, texts=PAGES, page_count=92, sections=SECTIONS, enforce=False)
     changes = vs.apply(verified, ex, enforce=False)
     assert changes["downgraded"] == [] and changes["moved_out"] == []
-    assert ex.rows["feibiao"][0]["verdict"] == "不满足"
+    assert ex.rows["门槛与废标"]["资格门槛"][0]["判定"] == "不满足"

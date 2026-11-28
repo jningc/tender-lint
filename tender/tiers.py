@@ -31,8 +31,8 @@ QUALIFY = ("资格", "资质", "证书", "业绩", "人员", "任命书", "社�
 
 
 def _text(row) -> str:
-    """把一条废标行的所有可判文本拼起来：条件 + 备注 + 各条证据原文。"""
-    parts = [getattr(row, "condition", "") or "", getattr(row, "note", "") or ""]
+    """把一条门槛行的所有可判文本拼起来：条件 + 备注 + 各条证据原文。"""
+    parts = [getattr(row, "条件", "") or "", getattr(row, "备注", "") or ""]
     for r in getattr(row, "refs", []) or []:
         parts.append(getattr(r, "text", "") or "")
     return " ".join(parts)
@@ -47,7 +47,7 @@ def tier_of(row) -> str:
       其他算「需确认」。原因是不满足意味着投标人有问题，后果即使不在本句，
       也在同一条款的下一句里（「任何一项不符合…资格审查不合格，投标无效」）。
     """
-    verdict = getattr(row, "verdict", "") or ""
+    verdict = getattr(row, "判定", "") or ""
     if verdict == "满足":
         return "已满足"
     if verdict == "无须提供":
@@ -93,11 +93,11 @@ OBJECTIVE = ("每个", "满分", "有一个得", "以上", "每项", "每提供"
 
 #: 各表的表级 role（出处在这张表里充当什么）
 TABLE_ROLE = {
-    "feibiao": "无效句",
-    "cailiao": "格式",
-    "shijian": "期限",
-    "hetong": "条款",
-    "kongwei": "格式",
+    "门槛与废标": "无效句",
+    "证明文件": "格式",
+    "关键时间": "期限",
+    "中标后合同": "条款",
+    "表单": "格式",
 }
 
 
@@ -115,8 +115,8 @@ def stamp_roles(rows, role: str) -> None:
                 ref.role = role
 
 
-def stamp_feibiao_roles(rows) -> None:
-    """废标表按 kind 分两种 role：资格门槛 → 资格句，其余 → 无效句。"""
+def stamp_menkan_roles(rows) -> None:
+    """门槛与废标按 kind 分两种 role：资格门槛 → 资格句，其余 → 无效句。"""
     for row in rows or []:
         role = "资格句" if getattr(row, "kind", "") == "资格门槛" else "无效句"
         stamp_roles([row], role)
@@ -124,7 +124,7 @@ def stamp_feibiao_roles(rows) -> None:
 
 def nature_of(row) -> str:
     """客观 / 主观。判据在评分标准的措辞上，可对照原文复核。"""
-    t = getattr(row, "standard", "") or ""
+    t = getattr(row, "标准", "") or ""
     if not t.strip():
         return ""
     if any(w in t for w in SUBJECTIVE):
@@ -141,15 +141,15 @@ def fill_pingfen(rows) -> None:
     给一个「预估 8 分」比不给更糟——用户会当真。
     """
     for row in rows or []:
-        if not getattr(row, "nature", ""):
-            row.nature = nature_of(row)
-        if row.nature == "主观":
-            row.estimate = ""
+        if not getattr(row, "性质", ""):
+            row.性质 = nature_of(row)
+        if row.性质 == "主观":
+            row.预估 = ""
         # 价格分那行的标准里通常是公式，出处标「公式」
-        if "公式" in (getattr(row, "standard", "") or "") or "×" in (getattr(row, "standard", "") or ""):
+        if "公式" in (getattr(row, "标准", "") or "") or "×" in (getattr(row, "标准", "") or ""):
             stamp_roles([row], "公式")
         else:
-            stamp_roles([row], "期限" if "期" in (getattr(row, "item", "") or "") else "")
+            stamp_roles([row], "期限" if "期" in (getattr(row, "分项", "") or "") else "")
 
 
 def fill(rows) -> None:

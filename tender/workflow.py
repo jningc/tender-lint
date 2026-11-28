@@ -1,7 +1,8 @@
 """
-固定四步核对：废标 / 评分 / 材料 / 空位，外加时间和合同。
+固定四步核对：门槛与废标、评分标准、证明文件、表单，外加关键时间和中标后合同。
 
 检索范围写死在节点里，模型不能改去搜哪一章。
+节点直接写出页面用的行，不再经过一层装配。
 """
 
 import os
@@ -21,15 +22,15 @@ from tender.llm import get_llm
 from tender.sections import TYPE_LABEL, required_types_present
 from tender.tiers import MUST_FAIL
 from tender.tables import (
-    CailiaoRow,
-    CailiaoTable,
-    FeibiaoRow,
-    FeibiaoTable,
+    BiaodanTable,
     HetongTable,
-    KongweiTable,
+    MenkanRow,
+    MenkanTable,
     PingfenTable,
     Ref,
     ShijianTable,
+    ZhengmingRow,
+    ZhengmingTable,
     force_manual_if_no_page,
 )
 
@@ -107,17 +108,23 @@ def _merge_dict(left: dict, right: dict) -> dict:
     return {**(left or {}), **(right or {})}
 
 
+def _merge_section(left: dict, right: dict) -> dict:
+    """两段各写各的子列表，后写的段补进来，不盖掉先写的那段。"""
+    out = dict(left or {})
+    out.update(right or {})
+    return out
+
+
 class CheckState(TypedDict, total=False):
     pdf_path: str
     company: dict
     index: TenderIndex
     missing: list
-    feibiao: list
-    pingfen: list
-    cailiao: list
-    kongwei: list
-    shijian: list
-    hetong: list
+    门槛与废标: dict
+    评分标准: list
+    应交清单: Annotated[dict, _merge_section]
+    关键时间: list
+    中标后合同: list
     #: 整行空被丢掉的行：{表名: [{missing, raw}, ...]}
     dropped: Annotated[dict, _merge_dict]
     #: 缺关键字段、降级成人工看的行：{表名: [{missing, raw}, ...]}
@@ -299,7 +306,7 @@ def _extract_conditions(system: str, hits: list[dict], extra: str = "") -> list[
 
 
 def _conditions_to_rows(conds: list[str], pack: list, *, do_match: bool) -> list:
-    """条件原文 → FeibiaoRow；需要时 match_back 写 refs。"""
+    """条件原文 → MenkanRow；需要时 match_back 写 refs。"""
     rows = []
     for c in conds:
         refs = []
@@ -309,8 +316,7 @@ def _conditions_to_rows(conds: list[str], pack: list, *, do_match: bool) -> list
                 chunk = _as_hit_chunk(hit)
                 label = chunk.get("number") or chunk.get("clause_id") or ""
                 refs = [_ref_from_hit(chunk, label)]
-        rows.append(FeibiaoRow(
-            condition=c, company="", verdict="人工看", refs=refs))
+        rows.append(MenkanRow(条件=c, company="", 判定="人工看", refs=refs))
     return rows
 
 
@@ -322,7 +328,7 @@ def _fill_feibiao_verdicts(rows: list, company: dict) -> None:
     batch = 30
     for start in range(0, len(rows), batch):
         chunk = rows[start:start + batch]
-        lines = [f"{i}. {r.condition}" for i, r in enumerate(chunk, start=1)]
+        lines = [f"{i}. {r.条件}" for i, r in enumerate(chunk, start=1)]
         prompt = (
             "下面是已抽出的废标/资格条件原文。请对照公司情况，为每条填写 company 与 verdict。\n"
             "verdict 只能是：满足 / 不满足 / 无须提供 / 人工看。\n"
@@ -353,14 +359,14 @@ def _fill_feibiao_verdicts(rows: list, company: dict) -> None:
                 r.company = it.company
             v = (it.verdict or "").strip()
             if v in ("满足", "不满足", "无须提供", "人工看"):
-                r.verdict = v
+                r.判定 = v
 
 
 def _stamp_pages(rows: list) -> None:
     """没页码的行改成人工看。"""
     for row in rows:
-        if hasattr(row, "verdict") and row.verdict:
-            row.verdict = force_manual_if_no_page(row.refs, row.verdict)
+        if hasattr(row, "判定") and row.判定:
+            row.判定 = force_manual_if_no_page(row.refs, row.判定)
 
 
 #: 全扫打包的字数上限。按 text 计；过大时 DeepSeek function_calling 易空结果。
@@ -386,12 +392,12 @@ _FEIBIAO_HINT_QUERY = (
 )
 
 
-def feibiao_mode() -> str:
-    """当前废标召回叶子。默认 scan_matchback_hint（B2）。"""
-    raw = (os.getenv("TENDER_FEIBIAO") or "").strip().lower()
+def menkan_mode() -> str:
+    """当前门槛与废标召回叶子。默认 scan_matchback_hint（B2）。"""
+    raw = (os.getenv("TENDER_MENKAN") or "").strip().lower()
     if raw in _FEIBIAO_MODES:
         return raw
-    if os.getenv("TENDER_FEIBIAO_SCAN") == "0":
+    if os.getenv("TENDER_MENKAN_SCAN") == "0":
         return "retrieve"
     return "scan_matchback_hint"
 
@@ -405,12 +411,12 @@ _CAILIAO_MODES = (
 )
 
 
-def cailiao_mode() -> str:
-    """当前材料召回叶子。默认 scan_matchback_hint。"""
-    raw = (os.getenv("TENDER_CAILIAO") or "").strip().lower()
+def zhengming_mode() -> str:
+    """当前证明文件召回叶子。默认 scan_matchback_hint。"""
+    raw = (os.getenv("TENDER_ZHENGMING") or "").strip().lower()
     if raw in _CAILIAO_MODES:
         return raw
-    if os.getenv("TENDER_CAILIAO_SCAN") == "0":
+    if os.getenv("TENDER_ZHENGMING_SCAN") == "0":
         return "retrieve"
     return "scan_matchback_hint"
 
@@ -483,13 +489,13 @@ def _as_hit_chunk(item) -> dict:
 
 
 def _relink_feibiao_rows(rows: list, pack: list) -> None:
-    """用 condition 回链条款；命中则用代码写的 refs 覆盖模型页码。
+    """用条件回链条款；命中则用代码写的 refs 覆盖模型页码。
 
     匹配失败时**保留**模型 refs（全扫偶发改写导致对不上原文）——
     旧逻辑清空 refs 只会制造无页「人工看」，对门禁/定位没有好处。
     """
     for r in rows:
-        hit = _match_back(getattr(r, "condition", "") or "", pack)
+        hit = _match_back(getattr(r, "条件", "") or "", pack)
         if hit is None:
             continue
         chunk = _as_hit_chunk(hit)
@@ -509,7 +515,7 @@ def _dedup_feibiao(rows: list) -> list:
         ref = (r.refs or [None])[0]
         page = getattr(ref, "page", None) if ref is not None else None
         clause = (getattr(ref, "clause", "") or "") if ref is not None else ""
-        cond_key = _norm_feibiao(r.condition or "")[:32]
+        cond_key = _norm_feibiao(r.条件 or "")[:32]
         if page is not None or clause:
             key = (page, clause, cond_key)
         else:
@@ -535,22 +541,22 @@ _CONTRACT_BOND_INVALID = ("投标无效", "废标", "不提交", "未提交", "�
 
 
 def _feibiao_row_blob(row) -> str:
-    """后果词检查用全文：condition + note + 各 refs 原文（回链后后果常在 refs）。"""
-    parts = [getattr(row, "condition", "") or "", getattr(row, "note", "") or ""]
+    """后果词检查用全文：条件 + 备注 + 各 refs 原文（回链后后果常在 refs）。"""
+    parts = [getattr(row, "条件", "") or "", getattr(row, "备注", "") or ""]
     for ref in getattr(row, "refs", None) or []:
         parts.append(getattr(ref, "text", "") or "")
     return " ".join(parts)
 
 
 def _row_text_for_bond_filter(row) -> tuple[str, str]:
-    """统一取 (全文, verdict)，兼容 FeibiaoRow 与 raw dict。"""
+    """统一取 (全文, 判定)，兼容 MenkanRow 与 raw dict。"""
     if isinstance(row, dict):
-        parts = [str(row.get(k) or "") for k in ("condition", "note", "company", "ref_text")]
+        parts = [str(row.get(k) or "") for k in ("条件", "备注", "company")]
         for ref in row.get("refs") or []:
             if isinstance(ref, dict):
                 parts.append(str(ref.get("text") or ""))
-        return "；".join(parts), str(row.get("verdict") or "")
-    return _feibiao_row_blob(row), str(getattr(row, "verdict", "") or "")
+        return "；".join(parts), str(row.get("判定") or "")
+    return _feibiao_row_blob(row), str(getattr(row, "判定", "") or "")
 
 
 def _is_contract_bond_row(row) -> bool:
@@ -670,13 +676,109 @@ def _extract_hint_pack(index, types: list[str], *, do_match: bool = True
     return rows, hits, []
 
 
-def node_feibiao(state: CheckState) -> dict:
-    """废标：默认 B2=全扫+回链+提示词；B3=再加检索提示包；可回退 retrieve（A）。
+def _join_note(*parts: str) -> str:
+    seen = []
+    for part in parts:
+        text = str(part or "").strip()
+        if text and text not in seen:
+            seen.append(text)
+    return "；".join(seen)
 
-    全扫路径：先抽条件（对齐 raw）→ 回链/去噪 → 再对照 company 填 verdict。
+
+def _refs_dump(row) -> list:
+    out = []
+    for ref in getattr(row, "refs", None) or []:
+        out.append(ref.model_dump() if hasattr(ref, "model_dump") else dict(ref))
+    return out
+
+
+def _page_nums(refs) -> list[int]:
+    pages = []
+    for ref in refs or []:
+        page = ref.get("page") if isinstance(ref, dict) else getattr(ref, "page", None)
+        if isinstance(page, int):
+            pages.append(page)
+    return sorted(set(pages))
+
+
+def _sort_public(rows: list[dict]) -> list[dict]:
+    """同一分组按最小页码从小到大。没有页码的放最后。"""
+    def key(pair: tuple[int, dict]) -> tuple:
+        index, row = pair
+        pages = row.get("页") or []
+        page = pages[0] if pages else 10**9
+        return (page, index)
+
+    ordered = []
+    for _, row in sorted(enumerate(rows), key=key):
+        refs = row.get("refs")
+        if isinstance(refs, list) and len(refs) > 1:
+            row["refs"] = sorted(
+                refs,
+                key=lambda ref: ref.get("page") if isinstance(ref, dict) and isinstance(ref.get("page"), int) else 10**9,
+            )
+            row["页"] = _page_nums(row["refs"])
+        ordered.append(row)
+    return ordered
+
+
+def _menkan_public(row) -> dict | None:
+    cond = str(getattr(row, "条件", "") or "").strip()
+    if not cond:
+        return None
+    kind = str(getattr(row, "kind", "") or "")
+    return {
+        "分组": "资格门槛" if kind == "资格门槛" else "废标检查",
+        "条件": cond,
+        "判定": str(getattr(row, "判定", "") or "人工看"),
+        "页": _page_nums(_refs_dump(row)),
+        "备注": _join_note(getattr(row, "company", ""), getattr(row, "备注", "")),
+        "档": str(getattr(row, "tier", "") or ""),
+        "星标": bool(getattr(row, "star", False)),
+        "refs": _refs_dump(row),
+    }
+
+
+def _split_menkan(rows) -> dict:
+    qualify, invalid = [], []
+    for row in rows:
+        item = _menkan_public(row)
+        if not item:
+            continue
+        if item["分组"] == "资格门槛":
+            qualify.append(item)
+        else:
+            invalid.append(item)
+    return {"资格门槛": _sort_public(qualify), "废标检查": _sort_public(invalid)}
+
+
+def _pingfen_public(row) -> dict | None:
+    item = str(getattr(row, "分项", "") or "").strip()
+    if not item:
+        return None
+    estimate = str(getattr(row, "预估", "") or "").strip()
+    nature = str(getattr(row, "性质", "") or "")
+    if nature == "主观":
+        estimate = "主观分，不预估"
+    return {
+        "分项": item,
+        "分值": str(getattr(row, "分值", "") or "").strip(),
+        "标准": str(getattr(row, "标准", "") or "").strip(),
+        "预估": estimate,
+        "性质": nature,
+        "页": _page_nums(_refs_dump(row)),
+        "备注": _join_note(getattr(row, "company", ""), getattr(row, "备注", "")),
+        "refs": _refs_dump(row),
+    }
+
+
+def node_menkan(state: CheckState) -> dict:
+    """门槛与废标：默认 B2=全扫+回链+提示词；B3=再加检索提示包；可回退 retrieve（A）。
+
+    全扫路径：先抽条件（对齐 raw）→ 回链/去噪 → 再对照 company 填判定。
     方案树见 `docs/计划/实验树.md`。格式章刻意不扫（履约保证金模板会串表）。
     """
-    mode = feibiao_mode()
+    mode = menkan_mode()
     do_scan = mode != "retrieve"
     do_match = mode in ("scan_matchback", "scan_matchback_hint", "hybrid_hint_pack")
     do_hint = mode in ("scan_matchback_hint", "hybrid_hint_pack")
@@ -687,7 +789,7 @@ def node_feibiao(state: CheckState) -> dict:
           f"{'+回链' if do_match else ''}"
           f"{'+提示' if do_hint else ''}"
           f"{'+提示包' if do_hint_pack else ''}）", flush=True)
-    _emit("feibiao", "running", f"废标召回 {mode}")
+    _emit("menkan", "running", f"门槛与废标召回 {mode}")
 
     types = ["invite", "notice", "qualify", "score", "demand"]
     miss = [TYPE_LABEL[t] for t in required_types_present(state["index"].sections, types)]
@@ -704,7 +806,7 @@ def node_feibiao(state: CheckState) -> dict:
             rows_part = _conditions_to_rows(conds, pack, do_match=do_match)
             all_rows.extend(rows_part)
             all_chunks.extend(pack)
-            _emit("feibiao", "running",
+            _emit("menkan", "running",
                   f"全扫 {pi}/{len(packs)} 段：累计 {len(all_rows)} 条")
 
         if do_hint_pack:
@@ -715,7 +817,7 @@ def node_feibiao(state: CheckState) -> dict:
             pack_dropped.extend(hint_dropped)
             packs = list(packs) + ([hint_hits] if hint_hits else [])
             print(f"  [废标] 提示包 +{len(hint_rows)} 条（hits {len(hint_hits)}）", flush=True)
-            _emit("feibiao", "running", f"提示包补 {len(hint_rows)} 条")
+            _emit("menkan", "running", f"提示包补 {len(hint_rows)} 条")
 
         before = len(all_rows)
         all_rows = _dedup_feibiao(all_rows)
@@ -723,8 +825,8 @@ def node_feibiao(state: CheckState) -> dict:
         all_rows, no_conseq = _split_by_consequence(all_rows)
         for _r in no_conseq:
             tag = "无后果词·待确认"
-            if tag not in (_r.note or ""):
-                _r.note = f"{(_r.note or '').strip()} [{tag}]".strip()
+            if tag not in (_r.备注 or ""):
+                _r.备注 = f"{(_r.备注 or '').strip()} [{tag}]".strip()
         all_rows = all_rows + no_conseq
         # 抽取层去噪：履约/质量保证金不进废标（校验段仍会再扫一遍）
         all_rows, bond_drop = _drop_contract_bond_rows(all_rows)
@@ -737,11 +839,11 @@ def node_feibiao(state: CheckState) -> dict:
         if bond_drop:
             print(f"  [废标] 移出合同保证金 {len(bond_drop)} 条", flush=True)
         # 第二阶段：对照公司填 verdict（不影响条件覆盖）
-        _emit("feibiao", "running", f"对照公司回填 {len(all_rows)} 条")
+        _emit("menkan", "running", f"对照公司回填 {len(all_rows)} 条")
         _fill_feibiao_verdicts(all_rows, state.get("company") or {})
     else:
         hits = state["index"].search(_FEIBIAO_HINT_QUERY, types, k=_topk(8))
-        table_r = _extract(FeibiaoTable, "你在抽取废标/资格条件。", hits,
+        table_r = _extract(MenkanTable, "你在抽取废标/资格条件。", hits,
                            _feibiao_retrieve_extra(state["company"]))
         all_rows = list(table_r.rows)
         all_chunks = list(hits)
@@ -757,10 +859,10 @@ def node_feibiao(state: CheckState) -> dict:
         before = after_dedup = len(all_rows)
         no_conseq = []
 
-    table = FeibiaoTable(rows=all_rows)
-    from tender.tiers import fill as fill_tiers, stamp_feibiao_roles
+    table = MenkanTable(rows=all_rows)
+    from tender.tiers import fill as fill_tiers, stamp_menkan_roles
     fill_tiers(table.rows)
-    stamp_feibiao_roles(table.rows)
+    stamp_menkan_roles(table.rows)
     # #region agent log
     try:
         import json as _json
@@ -768,12 +870,12 @@ def node_feibiao(state: CheckState) -> dict:
         from tender.tiers import QUALIFY as _QUAL
         _tagged = []
         for _r in table.rows:
-            if "无后果词" not in (_r.note or ""):
+            if "无后果词" not in (_r.备注 or ""):
                 continue
-            _blob = (_r.condition or "") + " " + " ".join(
+            _blob = (_r.条件 or "") + " " + " ".join(
                 getattr(_x, "text", "") or "" for _x in (_r.refs or []))
             _tagged.append({
-                "cond": (_r.condition or "")[:48],
+                "cond": (_r.条件 or "")[:48],
                 "kind": _r.kind,
                 "tier": _r.tier,
                 "qualify": [w for w in _QUAL if w in _blob],
@@ -782,7 +884,7 @@ def node_feibiao(state: CheckState) -> dict:
             _f.write(_json.dumps({
                 "sessionId": "e98fce",
                 "hypothesisId": "A-B",
-                "location": "workflow.py:node_feibiao",
+                "location": "workflow.py:node_menkan",
                 "message": "无后果词行仍在废标表，并已按 kind 分组",
                 "data": {
                     "tagged": len(_tagged),
@@ -802,28 +904,29 @@ def node_feibiao(state: CheckState) -> dict:
     already_star = {ref.page for row in table.rows if row.star for ref in row.refs}
     for h in all_chunks:
         if _STAR_RE.search(h.get("text") or "") and h.get("page") not in already_star:
-            table.rows.insert(0, FeibiaoRow(
-                condition="带 ★ 的实质性条款（正则命中，待确认是否不满足即无效）",
+            table.rows.insert(0, MenkanRow(
+                条件="带 ★ 的实质性条款（正则命中，待确认是否不满足即无效）",
                 company="需逐条人工看",
-                verdict="人工看",
+                判定="人工看",
                 star=True,
                 refs=[_ref_from_hit(h, "★")],
             ))
             break
-    table.rows.sort(key=lambda r: (not r.star, r.verdict != "不满足"))
+    table.rows.sort(key=lambda r: (not r.star, r.判定 != "不满足"))
     _stamp_pages(table.rows)
-    rows = [r.model_dump() for r in table.rows]
+    block = _split_menkan(table.rows)
+    n_rows = len(block["资格门槛"]) + len(block["废标检查"])
     print(f"  [废标] {mode} {len(packs)} 包 → 原始 {before} 条"
           f" → 去重 {after_dedup} 条（合并 {before - after_dedup}）"
-          f" → 落表 {len(rows)} 条（标无后果词 {len(no_conseq)}）", flush=True)
-    _emit("feibiao", "done",
-          f"{len(rows)} 条（{mode} {len(packs)} 包，标无后果词 {len(no_conseq)}）",
-          rows=rows, missing=miss)
+          f" → 落表 {n_rows} 条（标无后果词 {len(no_conseq)}）", flush=True)
+    _emit("menkan", "done",
+          f"{n_rows} 条（{mode} {len(packs)} 包，标无后果词 {len(no_conseq)}）",
+          report={"门槛与废标": block}, missing=miss)
     return {
-        "feibiao": rows,
+        "门槛与废标": block,
         "missing": miss,
-        "dropped": {"feibiao": pack_dropped},
-        "degraded": {"feibiao": table.degraded_rows},
+        "dropped": {"门槛与废标": pack_dropped},
+        "degraded": {"门槛与废标": table.degraded_rows},
     }
 
 
@@ -862,17 +965,17 @@ def _formula_hits(index: TenderIndex, types: list[str]) -> list[dict]:
 
 def _new_pingfen_rows(existing, incoming) -> list:
     """表里已有的评分项，正文不再重复进表。"""
-    seen = {r.item[:12] for r in existing if getattr(r, "item", "")}
+    seen = {r.分项[:12] for r in existing if getattr(r, "分项", "")}
     extra = []
     for r in incoming:
-        if not r.item:
+        if not r.分项:
             continue
-        if r.item[:12] in seen:
+        if r.分项[:12] in seen:
             continue
-        if any(r.item[:12] in s[:12] or s[:12] in r.item[:12] for s in seen):
+        if any(r.分项[:12] in s[:12] or s[:12] in r.分项[:12] for s in seen):
             continue
         extra.append(r)
-        seen.add(r.item[:12])
+        seen.add(r.分项[:12])
     return extra
 
 
@@ -884,21 +987,23 @@ def node_pingfen(state: CheckState) -> dict:
     if required_types_present(state["index"].sections, types):
         print("  [评分] 未切到评标章", flush=True)
         rows = [{
-            "item": "人工看：未切到评标章",
-            "score": "",
-            "standard": "",
-            "company": "",
-            "estimate": "",
+            "分项": "人工看：未切到评标章",
+            "分值": "",
+            "标准": "",
+            "预估": "",
+            "性质": "",
+            "页": [],
+            "备注": "",
             "refs": [],
         }]
-        _emit("pingfen", "done", "未切到评标章", rows=rows)
-        return {"pingfen": rows}
+        _emit("pingfen", "done", "未切到评标章", report={"评分标准": rows})
+        return {"评分标准": rows}
     extra = "公司情况：\n" + yaml.safe_dump(state["company"], allow_unicode=True)
     extra += "\n抽出评分项、分值、标准；能对照公司材料的写上预估，主观分写「主观分，不预估」。"
     # 评分表普遍是两级的：「标准分」下面分「分项 / 合计」。不分清就会把
     # 「合计 10 分」当成单项分值——三条各 10 分，加起来 30 分。
     extra += ("\n表可能有两级表头（例如「标准分」下面分「分项」和「合计」）。"
-              "「分项」是这一项的分值，「合计」是本类几项之和——score 填分项，不要填合计。")
+              "「分项」是这一项的分值，「合计」是本类几项之和——分值填这一项，不要填合计。")
 
     tables = [t for t in (getattr(state["index"], "tables", None) or [])
               if t.kind == "pingfen" and t.rows]
@@ -952,14 +1057,14 @@ def node_pingfen(state: CheckState) -> dict:
     # 客观/主观：主观分不预估（评委会裁量，模型给不出可信估值）
     from tender.tiers import fill_pingfen
     fill_pingfen(rows)
-    payload = [r.model_dump() for r in rows]
-    subj = sum(1 for r in payload if r.get("nature") == "主观")
+    payload = _sort_public([item for item in (_pingfen_public(r) for r in rows) if item])
+    subj = sum(1 for r in payload if r.get("性质") == "主观")
     print(f"  [评分] {len(payload)} 条（主观 {subj} 条不预估）", flush=True)
-    _emit("pingfen", "done", f"{len(payload)} 条", rows=payload)
+    _emit("pingfen", "done", f"{len(payload)} 条", report={"评分标准": payload})
     return {
-        "pingfen": payload,
-        "dropped": {"pingfen": dropped},
-        "degraded": {"pingfen": degraded},
+        "评分标准": payload,
+        "dropped": {"评分标准": dropped},
+        "degraded": {"评分标准": degraded},
     }
 
 
@@ -1054,7 +1159,7 @@ def _supplement_attached_proofs(names: list[str], pack: list[dict]) -> list[str]
 
 
 def _materials_to_rows(names: list[str], pack: list, *, do_match: bool) -> list:
-    """名称 → CailiaoRow；需要时按名称回链 refs。"""
+    """名称 → ZhengmingRow；需要时按名称回链 refs。"""
     rows = []
     for name in names:
         refs = []
@@ -1064,16 +1169,16 @@ def _materials_to_rows(names: list[str], pack: list, *, do_match: bool) -> list:
                 chunk = _as_hit_chunk(hit)
                 label = chunk.get("number") or chunk.get("clause_id") or ""
                 refs = [_ref_from_hit(chunk, label)]
-        rows.append(CailiaoRow(material=name, company="", verdict="人工看", refs=refs))
+        rows.append(ZhengmingRow(名称=name, company="", 判定="人工看", refs=refs))
     return rows
 
 
 def _dedup_cailiao(rows: list) -> list:
     """跨包去重：同名合并 refs；只多了括号说明的并进短名。"""
-    seen: dict[str, CailiaoRow] = {}
+    seen: dict[str, ZhengmingRow] = {}
     out = []
     for r in rows:
-        key = _norm_feibiao(r.material or "")
+        key = _norm_feibiao(r.名称 or "")
         if not key:
             continue
         if key in seen:
@@ -1081,13 +1186,13 @@ def _dedup_cailiao(rows: list) -> list:
             continue
         seen[key] = r
         out.append(r)
-    out.sort(key=lambda r: len(_norm_feibiao(r.material or "")))
-    kept: list[CailiaoRow] = []
+    out.sort(key=lambda r: len(_norm_feibiao(r.名称 or "")))
+    kept: list[ZhengmingRow] = []
     for r in out:
-        key = _norm_feibiao(r.material or "")
+        key = _norm_feibiao(r.名称 or "")
         host = next((
             k for k in kept
-            if _paren_extension(_norm_feibiao(k.material or ""), key)
+            if _paren_extension(_norm_feibiao(k.名称 or ""), key)
         ), None)
         if host is not None:
             _merge_cailiao_refs(host, r)
@@ -1113,7 +1218,7 @@ def _merge_cailiao_refs(kept, extra) -> None:
 
 
 def _cailiao_bond_text(row) -> str:
-    parts = [getattr(row, "material", "") or "", getattr(row, "note", "") or ""]
+    parts = [getattr(row, "名称", "") or "", getattr(row, "备注", "") or ""]
     for ref in getattr(row, "refs", None) or []:
         parts.append(getattr(ref, "text", "") or "")
     return " ".join(parts)
@@ -1147,7 +1252,7 @@ def _fill_cailiao_verdicts(rows: list, company: dict) -> None:
             snip = ""
             if r.refs:
                 snip = (r.refs[0].text or "").replace("\n", " ")[:80]
-            line = f"{i}. {r.material}"
+            line = f"{i}. {r.名称}"
             if snip:
                 line += f"（原文：{snip}）"
             lines.append(line)
@@ -1179,26 +1284,43 @@ def _fill_cailiao_verdicts(rows: list, company: dict) -> None:
                 r.company = it.company
             v = (it.verdict or "").strip()
             if v in ("满足", "不满足", "无须提供", "人工看"):
-                r.verdict = v
+                r.判定 = v
     _stamp_uncharged_bid_bond(rows)
 
 
 def _stamp_uncharged_bid_bond(rows: list) -> None:
     """原文写明不收取投标保证金时，不因 deposit_ready=false 判成要交。"""
     for r in rows:
-        if "投标保证金" not in (getattr(r, "material", "") or ""):
+        if "投标保证金" not in (getattr(r, "名称", "") or ""):
             continue
         if any(w in _cailiao_bond_text(r) for w in ("不收取", "无需缴纳", "无须缴纳", "免交")):
-            r.verdict = "无须提供"
+            r.判定 = "无须提供"
 
 
-def node_cailiao(state: CheckState) -> dict:
-    """材料：默认全扫+回链+提示词；TENDER_CAILIAO=retrieve 走原来的检索。
+def _zhengming_public(rows) -> list[dict]:
+    out = []
+    for row in rows:
+        name = str(getattr(row, "名称", "") or "").strip()
+        if not name:
+            continue
+        out.append({
+            "类型": "证明文件",
+            "名称": name,
+            "判定": str(getattr(row, "判定", "") or "人工看"),
+            "页": _page_nums(_refs_dump(row)),
+            "备注": _join_note(getattr(row, "company", ""), getattr(row, "备注", "")),
+            "refs": _refs_dump(row),
+        })
+    return _sort_public(out)
+
+
+def node_zhengming(state: CheckState) -> dict:
+    """证明文件：默认全扫+回链+提示词；TENDER_ZHENGMING=retrieve 走检索。
 
     章范围不变：须知、资格、格式。全扫先抽名称，再对照公司。
-    表单名仍由 node_kongwei 抽，这里不要开标一览表、投标函。
+    表单名仍由 node_biaodan 抽，这里不要开标一览表、投标函。
     """
-    mode = cailiao_mode()
+    mode = zhengming_mode()
     do_scan = mode != "retrieve"
     do_match = mode in ("scan_matchback", "scan_matchback_hint")
     do_hint = mode == "scan_matchback_hint"
@@ -1206,27 +1328,27 @@ def node_cailiao(state: CheckState) -> dict:
 
     if not do_scan:
         print("  [材料] 检索须知、资格、格式，并调用模型", flush=True)
-        _emit("cailiao", "running", "检索须知、资格、格式")
+        _emit("zhengming", "running", "检索须知、资格、格式")
         hits = state["index"].search(
             "应提供 证明 证书 营业执照 保证金 授权委托 声明函", types, k=_topk(8))
         extra = "公司情况：\n" + yaml.safe_dump(state["company"], allow_unicode=True)
         extra += "\n列出必须提交的证明材料，对照公司有没有。代理机构代查的标「无须提供」。"
-        table = _extract(CailiaoTable, "你在抽取投标须提交的材料。", hits, extra)
+        table = _extract(ZhengmingTable, "你在抽取投标须提交的材料。", hits, extra)
         _stamp_pages(table.rows)
         from tender.tiers import stamp_roles as _stamp_roles
         _stamp_roles(table.rows, "格式")
-        rows = [r.model_dump() for r in table.rows]
+        rows = _zhengming_public(table.rows)
         print(f"  [材料] {len(rows)} 条", flush=True)
-        _emit("cailiao", "done", f"{len(rows)} 条", rows=rows)
+        _emit("zhengming", "done", f"{len(rows)} 条", report={"应交清单": {"证明文件": rows}})
         return {
-            "cailiao": rows,
-            "dropped": {"cailiao": table.dropped_rows},
-            "degraded": {"cailiao": table.degraded_rows},
+            "应交清单": {"证明文件": rows},
+            "dropped": {"证明文件": table.dropped_rows},
+            "degraded": {"证明文件": table.degraded_rows},
         }
 
     print(f"  [材料] 模式 {mode}"
           f"（全扫{'+回链' if do_match else ''}{'+提示' if do_hint else ''}）", flush=True)
-    _emit("cailiao", "running", f"材料召回 {mode}")
+    _emit("zhengming", "running", f"证明文件召回 {mode}")
     packs = _pack_for_scan(state["index"], types)
     all_rows: list = []
     for pi, pack in enumerate(packs, 1):
@@ -1237,7 +1359,7 @@ def node_cailiao(state: CheckState) -> dict:
         names = _extract_material_names(head, pack, _cailiao_scan_extra(hint=do_hint))
         names = _supplement_attached_proofs(names, pack)
         all_rows.extend(_materials_to_rows(names, pack, do_match=do_match))
-        _emit("cailiao", "running", f"全扫 {pi}/{len(packs)} 段：累计 {len(all_rows)} 条")
+        _emit("zhengming", "running", f"全扫 {pi}/{len(packs)} 段：累计 {len(all_rows)} 条")
 
     before = len(all_rows)
     all_rows = _dedup_cailiao(all_rows)
@@ -1261,46 +1383,117 @@ def node_cailiao(state: CheckState) -> dict:
             })
         if missed:
             print(f"  [材料] 回链失败丢掉 {len(missed)} 条", flush=True)
-    _emit("cailiao", "running", f"对照公司回填 {len(all_rows)} 条")
+    _emit("zhengming", "running", f"对照公司回填 {len(all_rows)} 条")
     _fill_cailiao_verdicts(all_rows, state.get("company") or {})
     _stamp_pages(all_rows)
     from tender.tiers import stamp_roles as _stamp_roles
     _stamp_roles(all_rows, "格式")
-    rows = [r.model_dump() for r in all_rows]
+    rows = _zhengming_public(all_rows)
     print(f"  [材料] {mode} {len(packs)} 包 → 原始 {before} 条"
           f" → 去重 {after_dedup} 条 → 落表 {len(rows)} 条", flush=True)
-    _emit("cailiao", "done", f"{len(rows)} 条", rows=rows)
+    _emit("zhengming", "done", f"{len(rows)} 条", report={"应交清单": {"证明文件": rows}})
     return {
-        "cailiao": rows,
-        "dropped": {"cailiao": dropped},
-        "degraded": {"cailiao": []},
+        "应交清单": {"证明文件": rows},
+        "dropped": {"证明文件": dropped},
+        "degraded": {"证明文件": []},
     }
 
 
-def node_kongwei(state: CheckState) -> dict:
+_FORM_MUST = ("实质性", "必须提供", "否则无效", "投标无效", "作无效")
+
+
+def _company_true(company: dict, key: str) -> bool:
+    """公司字段为真才算对得上。没有这个字段、或写了否，都算对不上。"""
+    if not isinstance(company, dict):
+        return False
+    value = company.get(key)
+    if value is True:
+        return True
+    if isinstance(value, str):
+        text = value.strip()
+        return bool(text) and text not in ("否", "无", "false", "False")
+    return False
+
+
+def _form_blob(row) -> str:
+    parts = [str(getattr(row, "名称", "") or ""), str(getattr(row, "备注", "") or "")]
+    for ref in getattr(row, "refs", None) or []:
+        parts.append(str(getattr(ref, "text", "") or ""))
+    return "\n".join(parts)
+
+
+def _form_verdict(row, company: dict) -> str:
+    """表单判定。条件对不上优先于「必须提供」，避免联合体协议被写成要交。"""
+    name = str(getattr(row, "名称", "") or "")
+    blob = _form_blob(row)
+    if any(word in name for word in ("质疑函", "投诉书")):
+        return "无须提供"
+    if "联合体" in name and ("协议" in name or "声明" in name):
+        if not _company_true(company, "joint_venture"):
+            return "无须提供"
+    if any(word in name for word in ("授权委托", "委托书", "委托代理人")):
+        if not _company_true(company, "agent"):
+            return "无须提供"
+    if any(word in blob for word in _FORM_MUST):
+        return "要交"
+    return "人工看"
+
+
+def _biaodan_public(rows, company: dict) -> list[dict]:
+    """一行一张表。格式看备注里有没有「实质性」，不再按格子合并。"""
+    out = []
+    for row in rows:
+        name = str(getattr(row, "名称", "") or "").strip()
+        if not name:
+            continue
+        note = str(getattr(row, "备注", "") or "").strip()
+        forced = "实质性" in (name + note)
+        if note.startswith("缺字段") or note in ("实质性格式", "实质性"):
+            note = ""
+        out.append({
+            "类型": "表单/函",
+            "名称": name,
+            "格式": "格式强制" if forced else "普通格式",
+            "判定": _form_verdict(row, company),
+            "页": _page_nums(_refs_dump(row)),
+            "备注": note,
+            "refs": _refs_dump(row),
+        })
+    bad = [str(item.get("名称") or "") for item in out if item.get("判定") in ("满足", "不满足")]
+    if bad:
+        raise AssertionError("表单不得对照 company：" + "、".join(bad))
+    return _sort_public(out)
+
+
+def node_biaodan(state: CheckState) -> dict:
     """格式章里要交的表和函：只留名称，以及原文是否写了实质性格式。"""
     print("  [表单] 检索投标文件格式，并调用模型", flush=True)
-    _emit("kongwei", "running", "检索要交的表和函")
+    _emit("biaodan", "running", "检索要交的表和函")
     types = ["format"]
+    company = state.get("company") or {}
     if required_types_present(state["index"].sections, types):
         print("  [表单] 未切到投标文件格式章", flush=True)
-        rows = [{
-            "form": "人工看：未切到投标文件格式章",
-            "note": "",
+        rows = _sort_public([{
+            "类型": "表单/函",
+            "名称": "人工看：未切到投标文件格式章",
+            "格式": "普通格式",
+            "判定": "人工看",
+            "页": [],
+            "备注": "",
             "refs": [],
-        }]
-        _emit("kongwei", "done", "未切到投标文件格式章", rows=rows)
-        return {"kongwei": rows}
+        }])
+        _emit("biaodan", "done", "未切到投标文件格式章", report={"应交清单": {"表单": rows}})
+        return {"应交清单": {"表单": rows}}
     hits = state["index"].search("投标函 开标一览表 偏离表 声明函 实质性格式", types, k=_topk(8))
-    extra = "每行只写一张表或一份函的名称。原文写了实质性格式的，note 写「实质性格式」，否则 note 留空。不要写表内空格、单价、数量。"
-    table = _extract(KongweiTable, "你在抽取投标文件里要交的表和函。", hits, extra)
-    rows = [r.model_dump() for r in table.rows]
+    extra = "每行只写一张表或一份函的名称。原文写了实质性格式的，备注写「实质性格式」，否则备注留空。不要写表内空格、单价、数量。"
+    table = _extract(BiaodanTable, "你在抽取投标文件里要交的表和函。", hits, extra)
+    rows = _biaodan_public(table.rows, company)
     print(f"  [表单] {len(rows)} 条", flush=True)
-    _emit("kongwei", "done", f"{len(rows)} 条", rows=rows)
+    _emit("biaodan", "done", f"{len(rows)} 条", report={"应交清单": {"表单": rows}})
     return {
-        "kongwei": rows,
-        "dropped": {"kongwei": table.dropped_rows},
-        "degraded": {"kongwei": table.degraded_rows},
+        "应交清单": {"表单": rows},
+        "dropped": {"表单": table.dropped_rows},
+        "degraded": {"表单": table.degraded_rows},
     }
 
 
@@ -1328,9 +1521,69 @@ _TIME_SCORE_KEEP = re.compile(r"解密|开标")
 _TIME_WINDOW = 40
 
 
+_BID_TIME = ("截止", "开标", "有效期", "解密", "质疑", "获取", "递交", "投标", "公告", "澄清")
+_PERF_TIME = ("履约期", "工期", "服务期", "质保", "缺陷责任", "验收后", "开工后", "竣工后")
+_AFTER_AWARD = ("支付", "验收", "开工", "竣工")
+
+
+def is_performance_time(row: dict) -> bool:
+    """明显的履约期、工期、中标后「N 日内」不进关键时间。"""
+    name = str(row.get("节点") or "")
+    when = str(row.get("时间") or "")
+    blob = name + when
+    if any(word in name for word in ("履约", "工期", "质保")):
+        return True
+    if any(word in blob for word in _BID_TIME):
+        return False
+    if any(word in blob for word in _PERF_TIME):
+        return True
+    if re.search(r"\d+\s*(个)?(工作)?日内", when) and any(word in name for word in _AFTER_AWARD):
+        return True
+    return False
+
+
+def _shijian_public(rows) -> list[dict]:
+    out = []
+    for row in rows:
+        item = row.model_dump() if hasattr(row, "model_dump") else dict(row)
+        if is_performance_time(item):
+            continue
+        name = str(item.get("节点") or "").strip()
+        when = str(item.get("时间") or "").strip()
+        if not name and not when:
+            continue
+        refs = item.get("refs") or []
+        out.append({
+            "节点": name,
+            "时间": when,
+            "页": _page_nums(refs),
+            "备注": str(item.get("备注") or "").strip(),
+            "refs": refs,
+        })
+    return _sort_public(out)
+
+
+def _hetong_public(rows) -> list[dict]:
+    out = []
+    for row in rows:
+        item = row.model_dump() if hasattr(row, "model_dump") else dict(row)
+        name = str(item.get("项") or "").strip()
+        content = str(item.get("内容") or "").strip()
+        if not name and not content:
+            continue
+        refs = item.get("refs") or []
+        out.append({
+            "项": name,
+            "内容": content,
+            "页": _page_nums(refs),
+            "备注": str(item.get("备注") or "").strip(),
+            "refs": refs,
+        })
+    return _sort_public(out)
+
+
 def _time_hits_in(chunks: list[dict], seen: set, *, score_only: bool) -> list[dict]:
     """从条款里收日期、时刻、期限短句。履约期在送模型前丢掉。"""
-    from tender.report_assemble import is_performance_time
 
     hits = []
     for chunk in chunks or []:
@@ -1352,7 +1605,7 @@ def _time_hits_in(chunks: list[dict], seen: set, *, score_only: bool) -> list[di
                 if score_only and not _TIME_SCORE_KEEP.search(ctx):
                     continue
                 match = re.sub(r"\s+", "", m.group())
-                if is_performance_time({"name": ctx, "when": match}):
+                if is_performance_time({"节点": ctx, "时间": match}):
                     continue
                 # 同一窗口里日期和时刻会各中一次，短句只留一条。
                 key = (chunk.get("page"), ctx)
@@ -1386,17 +1639,17 @@ def _shijian_hits(index: TenderIndex) -> list[dict]:
 
 
 def node_shijian(state: CheckState) -> dict:
-    """时间节点。正则收齐后再命名一次，不检索。"""
+    """关键时间。正则收齐后再命名一次，不检索。"""
     print("  [时间] 正则收时间节点，并调用模型", flush=True)
-    _emit("shijian", "running", "正则收时间节点")
+    _emit("shijian", "running", "正则收关键时间")
     hits = _shijian_hits(state["index"])
     print(f"  [时间] 正则 {len(hits)} 条", flush=True)
     if not hits:
-        _emit("shijian", "done", "0 条", shijian=[])
+        _emit("shijian", "done", "0 条", report={"关键时间": []})
         return {
-            "shijian": [],
-            "dropped": {"shijian": []},
-            "degraded": {"shijian": []},
+            "关键时间": [],
+            "dropped": {"关键时间": []},
+            "degraded": {"关键时间": []},
         }
     shijian = _extract(
         ShijianTable,
@@ -1407,20 +1660,14 @@ def node_shijian(state: CheckState) -> dict:
         hits,
     )
     from tender.tiers import stamp_roles as _stamp_roles
-    from tender.report_assemble import is_performance_time
     _stamp_roles(shijian.rows, "期限")
-    rows = []
-    for row in shijian.rows:
-        item = row.model_dump()
-        if is_performance_time(item):
-            continue
-        rows.append(item)
+    rows = _shijian_public(shijian.rows)
     print(f"  [时间] {len(rows)} 条", flush=True)
-    _emit("shijian", "done", f"{len(rows)} 条", shijian=rows)
+    _emit("shijian", "done", f"{len(rows)} 条", report={"关键时间": rows})
     return {
-        "shijian": rows,
-        "dropped": {"shijian": shijian.dropped_rows},
-        "degraded": {"shijian": shijian.degraded_rows},
+        "关键时间": rows,
+        "dropped": {"关键时间": shijian.dropped_rows},
+        "degraded": {"关键时间": shijian.degraded_rows},
     }
 
 
@@ -1442,32 +1689,31 @@ def node_hetong(state: CheckState) -> dict:
     )
     from tender.tiers import stamp_roles as _stamp_roles
     _stamp_roles(hetong.rows, "条款")
-    rows = [r.model_dump() for r in hetong.rows]
+    rows = _hetong_public(hetong.rows)
     print(f"  [合同] {len(rows)} 条", flush=True)
-    _emit("hetong", "done", f"{len(rows)} 条", hetong=rows)
+    _emit("hetong", "done", f"{len(rows)} 条", report={"中标后合同": rows})
     return {
-        "hetong": rows,
-        "dropped": {"hetong": hetong.dropped_rows},
-        "degraded": {"hetong": hetong.degraded_rows},
+        "中标后合同": rows,
+        "dropped": {"中标后合同": hetong.dropped_rows},
+        "degraded": {"中标后合同": hetong.degraded_rows},
     }
 
 
 def node_aux(state: CheckState) -> dict:
     """辅助表：时间 + 合同。v1 走这里，顺序与拆分前一致。"""
-    _emit("aux", "running", "抽取时间节点")
+    _emit("aux", "running", "抽取关键时间")
     a = node_shijian(state)
-    _emit("aux", "running", "抽取合同要点")
+    _emit("aux", "running", "抽取中标后合同")
     b = node_hetong(state)
     _emit(
         "aux",
         "done",
-        f"时间 {len(a['shijian'])} 条，合同 {len(b['hetong'])} 条",
-        shijian=a["shijian"],
-        hetong=b["hetong"],
+        f"时间 {len(a['关键时间'])} 条，合同 {len(b['中标后合同'])} 条",
+        report={"关键时间": a["关键时间"], "中标后合同": b["中标后合同"]},
     )
     return {
-        "shijian": a["shijian"],
-        "hetong": b["hetong"],
+        "关键时间": a["关键时间"],
+        "中标后合同": b["中标后合同"],
         "dropped": _merge_dict(a.get("dropped") or {}, b.get("dropped") or {}),
         "degraded": _merge_dict(a.get("degraded") or {}, b.get("degraded") or {}),
     }
@@ -1476,16 +1722,16 @@ def node_aux(state: CheckState) -> dict:
 def build_graph():
     """四个固定节点加辅助表，顺序执行。"""
     g = StateGraph(CheckState)
-    g.add_node("feibiao", node_feibiao)
+    g.add_node("menkan", node_menkan)
     g.add_node("pingfen", node_pingfen)
-    g.add_node("cailiao", node_cailiao)
-    g.add_node("kongwei", node_kongwei)
+    g.add_node("zhengming", node_zhengming)
+    g.add_node("biaodan", node_biaodan)
     g.add_node("aux", node_aux)
-    g.add_edge(START, "feibiao")
-    g.add_edge("feibiao", "pingfen")
-    g.add_edge("pingfen", "cailiao")
-    g.add_edge("cailiao", "kongwei")
-    g.add_edge("kongwei", "aux")
+    g.add_edge(START, "menkan")
+    g.add_edge("menkan", "pingfen")
+    g.add_edge("pingfen", "zhengming")
+    g.add_edge("zhengming", "biaodan")
+    g.add_edge("biaodan", "aux")
     g.add_edge("aux", END)
     return g.compile()
 
@@ -1541,12 +1787,11 @@ def _run_check(pdf_path, company_path, reuse_index: bool = False) -> dict:
         "company": company,
         "sections": sections,
         "missing": out.get("missing") or [],
-        "feibiao": out.get("feibiao") or [],
-        "pingfen": out.get("pingfen") or [],
-        "cailiao": out.get("cailiao") or [],
-        "kongwei": out.get("kongwei") or [],
-        "shijian": out.get("shijian") or [],
-        "hetong": out.get("hetong") or [],
+        "门槛与废标": out.get("门槛与废标") or {"资格门槛": [], "废标检查": []},
+        "评分标准": out.get("评分标准") or [],
+        "应交清单": out.get("应交清单") or {"证明文件": [], "表单": []},
+        "关键时间": out.get("关键时间") or [],
+        "中标后合同": out.get("中标后合同") or [],
         "dropped": out.get("dropped") or {},
         "degraded": out.get("degraded") or {},
         "index": index,
@@ -1570,117 +1815,130 @@ def _cut(s, n: int = 64) -> str:
     return s if len(s) <= n else s[:n] + "…"
 
 
-def _render_legacy(result: dict) -> str:
-    """旧六块文本。仅 TENDER_REPORT=legacy 时使用。"""
-    fb = result.get("feibiao") or []
-    cai = result.get("cailiao") or []
-    pf = result.get("pingfen") or []
-    sj = result.get("shijian") or []
-    ht = result.get("hetong") or []
-    kw = result.get("kongwei") or []
+def _page_text(pages: list) -> str:
+    if not pages:
+        return ""
+    return "  [p" + ",".join(str(page) for page in pages) + "]"
 
-    hard = [r for r in fb if (r.get("tier") or "") == "必废"]
-    hard_q = [r for r in hard if (r.get("kind") or "") == "资格门槛"]
-    confirm = [r for r in fb if (r.get("tier") or "") == "需确认"]
-    done = [r for r in fb if (r.get("tier") or "") == "已满足"]
-    minor = [r for r in fb if (r.get("tier") or "") in ("非投标人", "其他")]
 
-    lines = ["【结论】"]
-    lines.append(f"  硬伤 {len(hard)} 项" + (f"（资格门槛 {len(hard_q)} 项）" if hard_q else ""))
-    lines.append(f"  需人工确认 {len(confirm)} 项 · 已满足 {len(done)} 项 · 其他 {len(minor)} 项")
-    deadline = next((r for r in sj if "截止" in str(r.get("name") or "")), None)
-    if deadline:
-        lines.append(f"  投标截止 {_cut(deadline.get('when'), 40)}{_pages(deadline)}")
-    if result.get("missing"):
-        lines.append("  缺失章节：" + "、".join(result["missing"]))
+def score_sheets(index) -> list[dict]:
+    """索引上的评分表 HTML。解析器里的 kind 仍是 pingfen，那是 PDF 表类型。"""
+    sheets = []
+    for table in getattr(index, "tables", None) or []:
+        if getattr(table, "kind", "") != "pingfen" or not getattr(table, "rows", None):
+            continue
+        sheets.append({
+            "id": table.id,
+            "页": list(table.pages or []),
+            "html": table.to_html(),
+        })
+    return sheets
 
-    # ① 资格检查
-    q_rows = [r for r in fb if (r.get("kind") or "") == "资格门槛"]
-    lines.append(f"\n① 资格检查 {len(q_rows)} 条")
-    for r in q_rows:
-        tier = r.get("tier") or ""
-        lines.append(f"    [{tier}] {r.get('verdict')} | {_cut(r.get('condition'), 58)}{_pages(r)}")
-    if not q_rows:
-        lines.append("    （未抽取到资格门槛条目）")
 
-    # ② 废标检查
-    bad = [r for r in fb if (r.get("kind") or "") != "资格门槛"]
-    order = {"必废": 0, "需确认": 1, "非投标人": 2, "已满足": 3, "其他": 4}
-    bad.sort(key=lambda r: order.get(r.get("tier") or "", 9))
-    lines.append(f"\n② 废标检查 {len(bad)} 条（按确定性排序）")
-    for r in bad:
-        cond = str(r.get("condition") or "")
-        # 条件原文已经带 ★/▲ 时不再补前缀，避免「★ ▲xxx」
-        star = " ★" if r.get("star") and not cond.strip().startswith(("★", "▲")) else ""
-        lines.append(f"    [{r.get('tier') or '?'}]{star} {_cut(r.get('condition'), 58)}{_pages(r)}")
-    if not bad:
-        lines.append("    （未抽取到无效情形）")
+def attach_appendix(report: dict, index, extras: dict | None = None) -> dict:
+    """评分表和事项卡不来自六次抽取，索引就绪后挂上。"""
+    if extras is None and index is not None:
+        from tender.report_extras import collect
+        extras = collect(index)
+    report["评分表"] = score_sheets(index)
+    report["事项卡"] = (extras or {}).get("matter")
+    return report
 
-    # ③ 提交材料（空位并入「需填表」一行）
-    lines.append(f"\n③ 提交材料 {len(cai)} 条")
-    for r in cai:
-        lines.append(f"    [{r.get('verdict')}] {_cut(r.get('material'), 52)}{_pages(r)}")
-    if kw:
-        forms = [_cut(r.get("form"), 18) for r in kw if r.get("form")]
-        if forms:
-            lines.append(f"    [需填表] {'、'.join(forms)}（格式章空表，点进去看模板）")
 
-    # ④ 评分标准
-    total = sum(i for i in (_num(r.get("score")) for r in pf) if i)
-    labels = "、".join(sorted({str(r.get("category") or "").strip() for r in pf if str(r.get("category") or "").strip()}))
-    tail = f"（本表可见分项合计 {total:g} 分" + (f"；分类：{labels}" if labels else "") + "）" if total else ""
-    lines.append(f"\n④ 评分标准 {len(pf)} 条{tail}")
-    for r in pf:
-        est = r.get("estimate")
-        tail = f"  ← 估 {est}" if est else ""
-        lines.append(f"    {_cut(r.get('item'), 34):<34} {str(r.get('score') or ''):>6}"
-                     f"  {_cut(r.get('standard'), 40)}{_pages(r)}{tail}")
+def render_report(report: dict) -> str:
+    """把报告打成纯文本。"""
+    lines = []
+    gate = report.get("门槛与废标") or {}
+    qualify = gate.get("资格门槛") or []
+    invalid = gate.get("废标检查") or []
+    lines.append(f"【门槛与废标】资格门槛 {len(qualify)} 条 · 废标检查 {len(invalid)} 条")
+    lines.append("  资格门槛")
+    if qualify:
+        for row in qualify:
+            lines.append(f"    {row.get('判定')} | {_cut(row.get('条件'))}{_page_text(row.get('页') or [])}")
+    else:
+        lines.append("    （无）")
+    lines.append("  废标检查")
+    if invalid:
+        for row in invalid:
+            lines.append(f"    {row.get('判定')} | {_cut(row.get('条件'))}{_page_text(row.get('页') or [])}")
+    else:
+        lines.append("    （无）")
 
-    # ⑤ 时间节点
-    lines.append(f"\n⑤ 时间节点 {len(sj)} 条")
-    for r in sj:
-        lines.append(f"    {_cut(r.get('when'), 40):<40} {_cut(r.get('name'), 24)}{_pages(r)}")
+    bundle = report.get("应交清单") or {}
+    proofs = bundle.get("证明文件") or []
+    forms = bundle.get("表单") or []
+    lines.append(f"\n【应交清单】证明文件 {len(proofs)} 条 · 表单/函 {len(forms)} 条")
+    lines.append("  证明文件")
+    if proofs:
+        for row in proofs:
+            lines.append(f"    {row.get('判定')} | {_cut(row.get('名称'))}{_page_text(row.get('页') or [])}")
+    else:
+        lines.append("    （无）")
+    lines.append("  表单/函")
+    if forms:
+        for row in forms:
+            lines.append(
+                f"    {row.get('判定')} | {_cut(row.get('名称'))} · {row.get('格式')}"
+                f"{_page_text(row.get('页') or [])}"
+            )
+    else:
+        lines.append("    （无）")
 
-    # ⑥ 合同要点
-    lines.append(f"\n⑥ 合同要点 {len(ht)} 条")
-    for r in ht:
-        lines.append(f"    {_cut(r.get('item'), 20):<20} {_cut(r.get('content'), 56)}{_pages(r)}")
+    times = report.get("关键时间") or []
+    lines.append(f"\n【关键时间】{len(times)} 条")
+    for row in times:
+        lines.append(f"    {_cut(row.get('节点'), 24)}  {_cut(row.get('时间'), 40)}{_page_text(row.get('页') or [])}")
+    if not times:
+        lines.append("    （无）")
 
-    # 附加：前附表 + 事项卡
-    try:
-        from tender import report_extras
-        lines.extend(report_extras.render(report_extras.collect(result.get("index"))))
-    except Exception as exc:                      # 附加信息失败不影响主输出
-        lines.append(f"\n[附加信息] 生成失败：{exc}")
+    sheets = report.get("评分表") or []
+    if sheets:
+        lines.append(f"\n【评分表】{len(sheets)} 张")
+        for sheet in sheets:
+            pages = sheet.get("页") or []
+            lines.append("    第" + "、".join(str(page) for page in pages) + "页")
+    scores = report.get("评分标准") or []
+    lines.append(f"\n【评分标准】{len(scores)} 条")
+    for row in scores:
+        tail = f"  ← {row.get('预估')}" if row.get("预估") else ""
+        lines.append(
+            f"    {_cut(row.get('分项'), 28)}  {row.get('分值') or ''}{_page_text(row.get('页') or [])}{tail}"
+        )
+    if not scores:
+        lines.append("    （无）")
 
-    # 附录：章节与丢弃统计
-    lines.append("\n【附录】章节")
-    for s in result.get("sections") or []:
-        label = TYPE_LABEL.get(s["type"], s["type"])
-        lines.append(f"  {label}  {s['title']}  p.{s['start_page']}-{s['end_page']}")
-    dropped = result.get("dropped") or {}
-    degraded = result.get("degraded") or {}
-    for key in dropped:
-        n_drop = len(dropped.get(key) or [])
-        n_deg = len(degraded.get(key) or [])
-        if n_drop or n_deg:
-            lines.append(f"  [{key}] 丢弃空行 {n_drop} 条，缺字段降级 {n_deg} 条（明细见 tables.json）")
+    contracts = report.get("中标后合同") or []
+    lines.append(f"\n【中标后合同】{len(contracts)} 条")
+    for row in contracts:
+        lines.append(f"    {_cut(row.get('项'), 16)}  {_cut(row.get('内容'), 56)}{_page_text(row.get('页') or [])}")
+    if not contracts:
+        lines.append("    （无）")
+
+    matter = report.get("事项卡")
+    if matter:
+        lines.append(f"\n【事项卡】{matter.get('name') or '事项'}（多源覆盖 {matter.get('coverage') or ''}）")
+        labels = (("amount", "金额"), ("method", "交纳方式"), ("verdict", "无效后果"), ("evidence", "凭证"))
+        fields = matter.get("fields") or {}
+        for key, label in labels:
+            field = fields.get(key) or {}
+            value = str(field.get("value") or "").replace("\n", " ")
+            if len(value) > 68:
+                value = value[:68] + "…"
+            pages = sorted({
+                ref.get("page") for ref in (field.get("refs") or []) if isinstance(ref, dict) and ref.get("page")
+            })
+            tail = "  [p" + ",".join(str(page) for page in pages) + "]" if pages else ""
+            lines.append(f"    {label}：{value or '（待人工）'}{tail}")
     return "\n".join(lines)
 
 
-def _num(s):
-    """把 "30" / "30 分" / "4分" 取成数字，取不到返回 0。"""
-    import re as _re
-    m = _re.search(r"\d+(?:\.\d+)?", str(s or ""))
-    return float(m.group(0)) if m else 0.0
-
-
 def render_tables(result: dict) -> str:
-    """默认打新形态。环境变量 TENDER_REPORT=legacy 时仍打旧六块。"""
-    if os.environ.get("TENDER_REPORT") == "legacy":
-        return _render_legacy(result)
-    from tender.report_assemble import assemble, render_report
-    return render_report(assemble(result))
+    """打报告文本。评分表和事项卡若还没挂上，这里补一次。"""
+    report = dict(result)
+    if "评分表" not in report or "事项卡" not in report:
+        attach_appendix(report, result.get("index"))
+    return render_report(report)
 
 
 def print_tables(result: dict) -> None:

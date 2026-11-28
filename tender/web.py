@@ -63,12 +63,31 @@ STAGE_DEFS = [
     ("tables", "表格", "评分表和前附表"),
     ("clauses", "条款", "按编号切成条款"),
     ("index", "建索引", "条款和表行按章建库"),
-    ("extract", "抽取", "抽出门槛、清单和时间，页面按新形态装配"),
+    ("extract", "抽取", "抽出门槛、清单和时间"),
     ("compare", "比对", "每条结论归到对应的表"),
     ("verify", "校验", "回查页码、数字和交叉引用"),
 ]
 
-TABLE_KEYS = ("feibiao", "pingfen", "cailiao", "kongwei", "shijian", "hetong")
+def _blank_report() -> dict:
+    return {
+        "门槛与废标": {"资格门槛": [], "废标检查": []},
+        "应交清单": {"证明文件": [], "表单": []},
+        "关键时间": [],
+        "评分标准": [],
+        "中标后合同": [],
+        "评分表": [],
+        "事项卡": None,
+    }
+
+
+def _merge_report(dst: dict, src: dict) -> None:
+    """进度里后到的段补进报告。嵌套的两段各写各的，不互相覆盖。"""
+    for key, value in (src or {}).items():
+        if key in ("门槛与废标", "应交清单") and isinstance(value, dict):
+            block = dst.setdefault(key, {})
+            block.update(value)
+        else:
+            dst[key] = value
 
 _lock = threading.Lock()
 _ask_lock = threading.Lock()
@@ -89,10 +108,6 @@ def _blank_stages() -> list[dict]:
     ]
 
 
-def _blank_tables() -> dict:
-    return {key: [] for key in TABLE_KEYS}
-
-
 def _parse_company(text: str) -> dict:
     if not (text or "").strip():
         raise ValueError("company.yaml 是空的")
@@ -106,22 +121,16 @@ def _parse_company(text: str) -> dict:
 
 
 def _public(job: dict) -> dict:
-    from tender.report_assemble import assemble
+    from tender.workflow import attach_appendix
 
-    # 事项卡只在索引就绪后收一次。六表随进度变，每次按当前表装配。
+    report = copy.deepcopy(job["report"])
     extras = job.get("extras")
     if extras is None and job.get("index") is not None:
         from tender.report_extras import collect
         extras = collect(job["index"])
         job["extras"] = extras
-    report = assemble(
-        {
-            "tables": job["tables"],
-            "company": job.get("company") or {},
-            "index": job.get("index"),
-        },
-        extras=extras or {},
-    )
+    if job.get("index") is not None:
+        attach_appendix(report, job["index"], extras or {})
     return {
         "id": job["id"],
         "status": job["status"],
@@ -131,7 +140,6 @@ def _public(job: dict) -> dict:
         "page_count": job["page_count"],
         "sections": copy.deepcopy(job["sections"]),
         "stages": copy.deepcopy(job["stages"]),
-        "tables": copy.deepcopy(job["tables"]),
         "report": report,
         "missing": list(job["missing"]),
     }
@@ -152,14 +160,10 @@ def _apply(job_id: str, event: dict) -> None:
             job["page_count"] = event["page_count"]
         if "sections" in event:
             job["sections"] = event["sections"]
-        if "rows" in event:
-            job["tables"][stage_id] = event["rows"]
+        if "report" in event:
+            _merge_report(job["report"], event["report"])
         if "missing" in event:
             job["missing"] = event["missing"]
-        if "shijian" in event:
-            job["tables"]["shijian"] = event["shijian"]
-        if "hetong" in event:
-            job["tables"]["hetong"] = event["hetong"]
         if event.get("index") is not None:
             job["index"] = event["index"]
         if event.get("company") is not None:
@@ -202,8 +206,11 @@ def _worker(job_id: str, pdf_path: str, company_path: str, use_index: bool = Fal
         job["page_count"] = result.get("page_count") or len(result["pages"])
         if result.get("page_texts") is not None:
             job["page_texts"] = result["page_texts"]
-        for key in TABLE_KEYS:
-            job["tables"][key] = result[key]
+        report = _blank_report()
+        for key in report:
+            if key in result:
+                report[key] = result[key]
+        job["report"] = report
 
 
 def _launch(job_id: str, file_name: str, company: dict, pdf_path: Path, company_path: Path, use_index: bool = False) -> None:
@@ -216,7 +223,7 @@ def _launch(job_id: str, file_name: str, company: dict, pdf_path: Path, company_
         "page_count": 0,
         "sections": [],
         "stages": _blank_stages(),
-        "tables": _blank_tables(),
+        "report": _blank_report(),
         "missing": [],
         "pdf_path": str(pdf_path),
         "company": company,

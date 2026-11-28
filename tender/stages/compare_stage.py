@@ -27,9 +27,12 @@ def run(ex: ExtractResult) -> CompareResult:
     findings, rejects = [], []
     for clause in ex.clauses:
         row = ex.row_of.get(clause.id) or {}
-        verdict = row.get("verdict")
-        if not verdict:
-            continue  # 评分/空位/时间/合同本来就没有 verdict
+        # 表单的「要交」不是公司对照，不进 Finding。
+        if clause.type not in ("门槛与废标", "证明文件"):
+            continue
+        verdict = row.get("判定")
+        if verdict not in ("满足", "不满足", "人工看", "无须提供"):
+            continue
         table = TYPE_TO_TABLE[clause.type]
         try:
             finding = Finding(
@@ -37,7 +40,7 @@ def run(ex: ExtractResult) -> CompareResult:
                 table=table,
                 verdict=verdict,
                 evidence=[clause.evidence, *clause.extra],
-                note=(row.get("company") or row.get("note") or "")[:160],
+                note=(row.get("备注") or "")[:160],
             )
         except (ValidationError, ContractError) as e:
             rejects.append({"clause_id": clause.id, "reason": "finding_invalid", "detail": str(e)[:100]})

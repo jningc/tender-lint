@@ -12,7 +12,7 @@
   python eval/run_regression.py --engine v2 --repeats 5
   python eval/run_regression.py --engine v2 --update-baseline   # 认下当前结果为基线
   # B2 原料层新尺（与 v1 last.json 分离）:
-  TENDER_FEIBIAO=scan_matchback_hint python eval/run_regression.py \\
+  TENDER_MENKAN=scan_matchback_hint python eval/run_regression.py \\
     --questions eval/questions_feibiao_L0.json --update-baseline
 
 产物:
@@ -37,7 +37,22 @@ sys.path.insert(0, str(ROOT))
 
 from tender.engine import check  # noqa: E402
 
-TABLES = ("feibiao", "pingfen", "cailiao", "kongwei", "shijian", "hetong")
+TABLES = ("门槛与废标", "应交清单", "关键时间", "评分标准", "中标后合同")
+
+
+def _count_rows(tables: dict) -> int:
+    gate = tables.get("门槛与废标") or {}
+    bundle = tables.get("应交清单") or {}
+    n = 0
+    if isinstance(gate, dict):
+        n += len(gate.get("资格门槛") or []) + len(gate.get("废标检查") or [])
+    if isinstance(bundle, dict):
+        n += len(bundle.get("证明文件") or []) + len(bundle.get("表单") or [])
+    for key in ("关键时间", "评分标准", "中标后合同"):
+        items = tables.get(key) or []
+        if isinstance(items, list):
+            n += len(items)
+    return n
 COMPANIES = {
     "beijing_road": "sample/beijing_road_company.yaml",
     "chongzuo_green": "sample/chongzuo_green_company.yaml",
@@ -95,7 +110,7 @@ def run_once(engine: str, doc: str, folder: Path, n: int, questions: Path) -> di
         "counts": cmp["counts"],
         "detail": {d["id"]: d["status"] for d in cmp["detail"]},
         "markers": cmp.get("markers") or {},
-        "rows": sum(len(payload["tables"][t]) for t in TABLES),
+        "rows": _count_rows(payload["tables"]),
     }
 
 

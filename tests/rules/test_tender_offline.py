@@ -115,63 +115,62 @@ def test_load_sample_company():
 # ---------- 5. 模型把可选字段填成 null 不许炸 ----------
 
 def test_null_optional_fields_tolerated():
-    """deepseek 偶尔对 note/company 返回 null；丢掉该键走默认值，不能整份崩。"""
+    """deepseek 偶尔对备注返回 null；丢掉该键走默认值，不能整份崩。"""
     from tender.tables import HetongTable
 
     table = HetongTable.model_validate({"rows": [{
-        "item": "履约保证金",
-        "content": "不收取",
-        "note": None,
-        "verdict": None,
+        "项": "履约保证金",
+        "内容": "不收取",
+        "备注": None,
         "refs": [{"page": 8, "text": "不收取", "bbox": None, "clause": None}],
     }]})
-    assert table.rows[0].note == ""
-    assert table.rows[0].verdict is None
+    assert table.rows[0].备注 == ""
+    assert table.rows[0].项 == "履约保证金"
     assert table.rows[0].refs[0].bbox == []
     assert table.rows[0].refs[0].clause == ""
 
 
 def test_blank_row_dropped_with_record():
     """整行全空（关键字段空、也没出处）→ 丢弃，原始内容和缺什么另存。"""
-    from tender.tables import FeibiaoTable
+    from tender.tables import MenkanTable
 
-    t = FeibiaoTable.model_validate({"rows": [
-        {"verdict": "不满足"},
+    t = MenkanTable.model_validate({"rows": [
+        {"判定": "不满足"},
         {},
-        {"condition": "未提交投标保证金", "verdict": "不满足"},
+        {"条件": "未提交投标保证金", "判定": "不满足"},
     ]})
     assert len(t.rows) == 1
-    assert t.rows[0].condition == "未提交投标保证金"
+    assert t.rows[0].条件 == "未提交投标保证金"
     assert t.dropped == 2
-    assert [d["missing"] for d in t.dropped_rows] == [["condition"], ["condition"]]
-    assert t.dropped_rows[0]["raw"]["verdict"] == "不满足"
+    assert [d["missing"] for d in t.dropped_rows] == [["条件"], ["条件"]]
+    assert t.dropped_rows[0]["raw"]["判定"] == "不满足"
 
 
 def test_missing_key_with_evidence_kept_as_manual():
     """关键字段缺了但还有出处 → 留下，降成人工看，备注写缺什么。"""
-    from tender.tables import FeibiaoTable
+    from tender.tables import MenkanTable
 
-    t = FeibiaoTable.model_validate({"rows": [{
-        "verdict": "不满足",
+    t = MenkanTable.model_validate({"rows": [{
+        "判定": "不满足",
         "refs": [{"page": 17, "text": "未按上述要求缴纳投标保证金的，其投标无效"}],
     }]})
     assert len(t.rows) == 1 and t.dropped == 0
-    assert t.rows[0].verdict == "人工看"
-    assert t.rows[0].note == "缺字段：condition"
+    assert t.rows[0].判定 == "人工看"
+    assert t.rows[0].备注 == "缺字段：条件"
     assert t.degraded == 1
-    assert t.degraded_rows[0]["missing"] == ["condition"]
+    assert t.degraded_rows[0]["missing"] == ["条件"]
 
 
 def test_partial_key_missing_kept_and_noted():
-    """表单只填了名称 → 留下。名称空但还有备注 → 降级并写缺 form。"""
-    from tender.tables import KongweiTable
+    """表单只填了名称 → 留下。名称空但还有备注 → 降级并写缺名称。"""
+    from tender.tables import BiaodanTable
 
-    k = KongweiTable.model_validate({"rows": [
-        {"form": "开标一览表", "note": "实质性格式"},
-        {"form": None, "note": "见格式章"},
+    k = BiaodanTable.model_validate({"rows": [
+        {"名称": "开标一览表", "备注": "实质性格式"},
+        {"名称": None, "备注": "见格式章"},
     ]})
     assert len(k.rows) == 2 and k.dropped == 0
-    assert k.rows[0].note == "实质性格式"
-    assert k.rows[1].note == "见格式章；缺字段：form"
+    assert k.rows[0].备注 == "实质性格式"
+    assert k.rows[1].备注 == "见格式章；缺字段：名称"
     assert k.degraded == 1
 

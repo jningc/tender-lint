@@ -1,6 +1,9 @@
 """
 六张表的字段合同。模型输出必须过这些模型。
 
+门槛与废标、证明文件、表单、关键时间、评分标准、中标后合同。
+模型按这些中文键填；页码、分组和表单判定由节点收尾时写上。
+
 两种坏行分开处理：
 
 - 整行都空（关键字段空、又没有任何出处或别的内容）：丢掉，记进 `dropped_rows`。
@@ -8,7 +11,7 @@
   记进 `degraded_rows`。和「没有页码就降级」是同一条规矩——人在表上看得见，
   不用去日志里捞。
 
-丢的行不删原始内容，`dropped_rows` / `degraded_rows` 跟着 tables.json 一起落盘，
+丢的行不删原始内容，`dropped_rows` / `degraded_rows` 跟着结果一起落盘，
 正式表里不出现空行。
 """
 
@@ -47,7 +50,7 @@ def _has_payload(row, keys: tuple[str, ...]) -> bool:
     """关键字段之外还有没有内容：别的内容，或一条带页码/原文的出处。"""
     data = row.model_dump()
     for name, value in data.items():
-        if name in keys or name in {"refs", "verdict"}:
+        if name in keys or name in {"refs", "判定"}:
             continue
         if not _blank(value):
             return True
@@ -60,11 +63,11 @@ def _has_payload(row, keys: tuple[str, ...]) -> bool:
 def _degrade(row, missing: list[str]) -> None:
     """缺字段的行降成人工看，缺什么写进备注。"""
     fields = type(row).model_fields
-    if "verdict" in fields:
-        row.verdict = "人工看"
-    if "note" in fields:
+    if "判定" in fields:
+        row.判定 = "人工看"
+    if "备注" in fields:
         tag = "缺字段：" + "、".join(missing)
-        row.note = f"{row.note}；{tag}" if row.note else tag
+        row.备注 = f"{row.备注}；{tag}" if row.备注 else tag
 
 
 RowT = TypeVar("RowT", bound="_Lenient")
@@ -119,10 +122,10 @@ Verdict = Literal["满足", "不满足", "人工看", "无须提供"]
 
 
 class Ref(_Lenient):
-    """一条出处：页、章、框，以及**这一页在这张表里充当什么角色**。
+    """一条出处：页、章、框，以及这一页在这张表里充当什么角色。
 
-    `role` 目前是**表级**（按所属表推），不是句级：
-    废标的出处一定是「无效句/资格句」，材料是「格式」，时间节点是「期限」……
+    `role` 目前是表级（按所属表推），不是句级：
+    门槛与废标的出处是「无效句/资格句」，证明文件和表单是「格式」，关键时间是「期限」。
     表级判据 100% 覆盖且零成本；句级（金额 / 公式）要正则再判，覆盖率只有 60–70%，
     先不做。
     """
@@ -135,14 +138,16 @@ class Ref(_Lenient):
     bbox: list[float] = Field(default_factory=list)
 
 
-class FeibiaoRow(_Lenient):
-    key_fields = ("condition",)
+class MenkanRow(_Lenient):
+    """门槛与废标的一行。`company` 是对照说明，收尾时并进备注，不单独出表。"""
 
-    condition: str = ""
+    key_fields = ("条件",)
+
+    条件: str = ""
+    判定: Verdict = "人工看"
+    备注: str = ""
     company: str = ""
-    verdict: Verdict = "人工看"
     star: bool = False
-    note: str = ""
     #: 资格门槛 / 无效情形（由 tiers.kind_of 派生，不靠模型）
     kind: str = ""
     #: 必废 / 需确认 / 非投标人 / 其他（由 tiers.tier_of 按原文措辞派生）
@@ -151,59 +156,58 @@ class FeibiaoRow(_Lenient):
 
 
 class PingfenRow(_Lenient):
-    key_fields = ("item",)
+    key_fields = ("分项",)
 
-    item: str = ""
-    score: str = ""
-    standard: str = ""
+    分项: str = ""
+    分值: str = ""
+    标准: str = ""
+    预估: str = ""
+    备注: str = ""
     company: str = ""
-    estimate: str = ""
-    note: str = ""
-    #: 客观 / 主观。主观分（实施方案、服务方案…）由评委会裁量，**不预估**
-    nature: str = ""
+    #: 客观 / 主观。主观分由评委会裁量，不预估
+    性质: str = ""
     refs: list[Ref] = Field(default_factory=list)
 
 
-class CailiaoRow(_Lenient):
-    key_fields = ("material",)
+class ZhengmingRow(_Lenient):
+    key_fields = ("名称",)
 
-    material: str = ""
+    名称: str = ""
+    判定: Verdict = "人工看"
+    备注: str = ""
     company: str = ""
-    verdict: Verdict = "人工看"
-    note: str = ""
     refs: list[Ref] = Field(default_factory=list)
 
 
-class KongweiRow(_Lenient):
-    """应交的表或函。只留名称；实质性格式写在 note，不列格子。"""
+class BiaodanRow(_Lenient):
+    """应交的表或函。只留名称；实质性格式写在备注，不列格子。"""
 
-    key_fields = ("form",)
+    key_fields = ("名称",)
 
-    form: str = ""
-    note: str = ""
+    名称: str = ""
+    备注: str = ""
     refs: list[Ref] = Field(default_factory=list)
 
 
 class ShijianRow(_Lenient):
-    key_fields = ("name",)
+    key_fields = ("节点",)
 
-    name: str = ""
-    when: str = ""
-    note: str = ""
+    节点: str = ""
+    时间: str = ""
+    备注: str = ""
     refs: list[Ref] = Field(default_factory=list)
 
 
 class HetongRow(_Lenient):
-    key_fields = ("item",)
+    key_fields = ("项",)
 
-    item: str = ""
-    content: str = ""
-    note: str = ""
-    verdict: Optional[Verdict] = None
+    项: str = ""
+    内容: str = ""
+    备注: str = ""
     refs: list[Ref] = Field(default_factory=list)
 
 
-class FeibiaoTable(_Table[FeibiaoRow]):
+class MenkanTable(_Table[MenkanRow]):
     pass
 
 
@@ -211,11 +215,11 @@ class PingfenTable(_Table[PingfenRow]):
     pass
 
 
-class CailiaoTable(_Table[CailiaoRow]):
+class ZhengmingTable(_Table[ZhengmingRow]):
     pass
 
 
-class KongweiTable(_Table[KongweiRow]):
+class BiaodanTable(_Table[BiaodanRow]):
     pass
 
 

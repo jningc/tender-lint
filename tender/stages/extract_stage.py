@@ -1,4 +1,4 @@
-"""抽取段：检索 + 每张表一次模型调用 → 六表行 + 条款清单（`Clause`）。
+"""抽取段：检索 + 每张表一次模型调用 → 报告行 + 条款清单（`Clause`）。
 
 阶段 2 的做法是「搬边界不搬实现」：直接调用 v1 的五个节点函数，检索参数、
 提示词、调用次数全都不动，所以输出应当与 v1 等价；只是把产物整理成契约对象，
@@ -22,45 +22,40 @@ from tender.contracts import Clause, ContractError, Evidence
 from tender.workflow import (
     _emit,
     _merge_dict,
-    node_cailiao,
-    node_feibiao,
+    _merge_section,
+    node_biaodan,
     node_hetong,
-    node_kongwei,
+    node_menkan,
     node_pingfen,
     node_shijian,
+    node_zhengming,
 )
 
 #: 六个抽取作业：每张表一次模型调用，彼此独立
 JOBS = (
-    ("feibiao", node_feibiao),
-    ("pingfen", node_pingfen),
-    ("cailiao", node_cailiao),
-    ("kongwei", node_kongwei),
-    ("shijian", node_shijian),
-    ("hetong", node_hetong),
+    ("门槛与废标", node_menkan),
+    ("评分标准", node_pingfen),
+    ("证明文件", node_zhengming),
+    ("表单", node_biaodan),
+    ("关键时间", node_shijian),
+    ("中标后合同", node_hetong),
 )
 
-TABLES = ("feibiao", "pingfen", "cailiao", "kongwei", "shijian", "hetong")
+TABLES = ("门槛与废标", "应交清单", "关键时间", "评分标准", "中标后合同")
+NESTED = {"门槛与废标", "应交清单"}
 
-# 表 → 拼成条款原文的字段（与 adapt_v1.py 一致）
+# 表 → 拼成条款原文的字段
 ROW_TEXT_FIELDS = {
-    "feibiao": ("condition",),
-    "pingfen": ("item", "score", "standard"),
-    "cailiao": ("material",),
-    "kongwei": ("form", "note"),
-    "shijian": ("name", "when"),
-    "hetong": ("item", "content"),
+    "门槛与废标": ("条件",),
+    "证明文件": ("名称",),
+    "表单": ("名称", "备注"),
+    "关键时间": ("节点", "时间"),
+    "评分标准": ("分项", "分值", "标准"),
+    "中标后合同": ("项", "内容"),
 }
 
-# v1 的表键 → 条款类型（契约里的 type 用中文类型名）
-KEY_TO_TYPE = {
-    "feibiao": "废标",
-    "pingfen": "评分",
-    "cailiao": "材料",
-    "kongwei": "空位",
-    "shijian": "时间",
-    "hetong": "合同",
-}
+# 叶子表名就是条款类型
+KEY_TO_TYPE = {name: name for name in ROW_TEXT_FIELDS}
 
 
 @dataclass
@@ -97,9 +92,27 @@ def _evidence(row: dict) -> tuple[list[Evidence], list[str]]:
     return good, bad
 
 
+def _leaf_rows(rows: dict) -> list[tuple[str, list]]:
+    """嵌套报告拆成条款用的叶子表。门槛两组合并成一张表。"""
+    gate = rows.get("门槛与废标") or {}
+    if not isinstance(gate, dict):
+        gate = {}
+    bundle = rows.get("应交清单") or {}
+    if not isinstance(bundle, dict):
+        bundle = {}
+    return [
+        ("门槛与废标", list(gate.get("资格门槛") or []) + list(gate.get("废标检查") or [])),
+        ("证明文件", list(bundle.get("证明文件") or [])),
+        ("表单", list(bundle.get("表单") or [])),
+        ("关键时间", list(rows.get("关键时间") or [])),
+        ("评分标准", list(rows.get("评分标准") or [])),
+        ("中标后合同", list(rows.get("中标后合同") or [])),
+    ]
+
+
 def _to_clauses(stem: str, rows: dict) -> tuple[list[Clause], dict, list[dict]]:
     clauses, row_of, rejects = [], {}, []
-    for table, items in rows.items():
+    for table, items in _leaf_rows(rows):
         ctype = KEY_TO_TYPE[table]
         for i, row in enumerate(items or []):
             rid = f"{stem}:{table}:{i:03d}"
@@ -113,7 +126,7 @@ def _to_clauses(stem: str, rows: dict) -> tuple[list[Clause], dict, list[dict]]:
                 continue
             try:
                 clause = Clause(id=rid, type=ctype, text=text, evidence=good[0],
-                                extra=good[1:], star=bool(row.get("star")))
+                                extra=good[1:], star=bool(row.get("星标")))
             except (ValidationError, ContractError) as e:
                 rejects.append({"clause_id": rid, "reason": "clause_invalid", "detail": str(e)[:100]})
                 continue
@@ -158,15 +171,23 @@ def run(doc, index, company, workers: int | None = None) -> ExtractResult:
         for key, value in (part or {}).items():
             if key in ("dropped", "degraded"):
                 merged[key] = _merge_dict(merged.get(key) or {}, value)
+            elif key in NESTED and isinstance(value, dict):
+                merged[key] = _merge_section(merged.get(key) or {}, value)
             else:
                 merged[key] = value
     elapsed = round(time.time() - t0, 1)
 
-    rows = {t: merged.get(t) or [] for t in TABLES}
+    rows = {}
+    for key in TABLES:
+        value = merged.get(key)
+        if key in NESTED:
+            rows[key] = value or {}
+        else:
+            rows[key] = value or []
     stem = Path(doc.pdf).stem
     clauses, row_of, rejects = _to_clauses(stem, rows)
     _emit("extract", "done",
-          f"六表 {sum(len(v) for v in rows.values())} 行，条款 {len(clauses)} 条，{elapsed}s")
+          f"六表 {sum(len(items) for _, items in _leaf_rows(rows))} 行，条款 {len(clauses)} 条，{elapsed}s")
     return ExtractResult(
         rows=rows, row_of=row_of, clauses=clauses, rejects=rejects,
         dropped=merged.get("dropped") or {}, degraded=merged.get("degraded") or {},

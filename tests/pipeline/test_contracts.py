@@ -72,26 +72,26 @@ def test_text_must_not_be_empty():
 
 def test_clause_requires_evidence():
     with pytest.raises(ValidationError):
-        Clause(id="c1", type="废标", text="未缴纳投标保证金的投标无效")
+        Clause(id="c1", type="门槛与废标", text="未缴纳投标保证金的投标无效")
 
 
 def test_clause_type_maps_to_table():
-    c = Clause(id="c1", type="废标", text="未缴纳投标保证金的投标无效", evidence=_ev())
-    assert c.table == "废标对照"
-    assert Clause(id="c2", type="空位", text="开标一览表", evidence=_ev()).table == "空位对照"
+    c = Clause(id="c1", type="门槛与废标", text="未缴纳投标保证金的投标无效", evidence=_ev())
+    assert c.table == "门槛与废标"
+    assert Clause(id="c2", type="表单", text="开标一览表", evidence=_ev()).table == "表单"
 
 
 # ---------- 3. 差异：必须至少一条出处，落表要和类型一致 ----------
 
 def test_finding_requires_evidence():
     with pytest.raises(ValidationError):
-        Finding(clause_id="c1", table="废标对照", verdict="不满足", evidence=[])
+        Finding(clause_id="c1", table="门槛与废标", verdict="不满足", evidence=[])
 
 
 def test_table_matches_blocks_cross_table():
-    clause = Clause(id="c1", type="合同", text="履约保证金为中标金额的5%", evidence=_ev())
-    good = Finding(clause_id="c1", table="合同要点", verdict="人工看", evidence=[_ev()])
-    bad = Finding(clause_id="c1", table="废标对照", verdict="人工看", evidence=[_ev()])
+    clause = Clause(id="c1", type="中标后合同", text="履约保证金为中标金额的5%", evidence=_ev())
+    good = Finding(clause_id="c1", table="中标后合同", verdict="人工看", evidence=[_ev()])
+    bad = Finding(clause_id="c1", table="门槛与废标", verdict="人工看", evidence=[_ev()])
     assert table_matches(clause, good)
     assert not table_matches(clause, bad)
 
@@ -156,7 +156,7 @@ def test_normal_box_is_clause_level():
 
 
 def test_evidence_ok_rejects_page_tall():
-    c = Clause(id="c9", type="废标", text="整页框的条款", evidence=_ev(bbox=[47.0, 37.3, 548.2, 804.3]))
+    c = Clause(id="c9", type="门槛与废标", text="整页框的条款", evidence=_ev(bbox=[47.0, 37.3, 548.2, 804.3]))
     assert not evidence_ok(c)
 
 
@@ -170,6 +170,31 @@ def _load(name):
     return json.loads((SAMPLES / name).read_text(encoding="utf-8"))
 
 
+# 样例文件仍写旧表名。校验前译成现在的类型，不改样例本身。
+_OLD_TYPE = {"废标": "门槛与废标", "空位": "表单", "合同": "中标后合同",
+             "材料": "证明文件", "时间": "关键时间", "评分": "评分标准"}
+_OLD_TABLE = {"废标对照": "门槛与废标", "空位对照": "表单", "合同要点": "中标后合同",
+              "材料对照": "证明文件", "时间节点": "关键时间", "评分对照": "评分标准"}
+
+
+def _live(name):
+    def walk(node):
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if isinstance(node, dict):
+            out = {}
+            for key, value in node.items():
+                if key == "type" and value in _OLD_TYPE:
+                    out[key] = _OLD_TYPE[value]
+                elif key == "table" and value in _OLD_TABLE:
+                    out[key] = _OLD_TABLE[value]
+                else:
+                    out[key] = walk(value)
+            return out
+        return node
+    return walk(_load(name))
+
+
 @pytest.mark.parametrize("name,model", [
     ("p8_parsed.json", ParsedDoc),
     ("p8_clause_amount.json", Clause),
@@ -179,18 +204,18 @@ def _load(name):
     ("p8_verified_pass.json", Verified),
 ])
 def test_samples_match_contracts(name, model):
-    assert model.model_validate(_load(name))
+    assert model.model_validate(_live(name))
 
 
 def test_sample_amount_evidence_is_page_tall():
     """p8 的金额那条，v1 只给得出整页框——样例故意留着它，用来演示校验段退回。"""
-    clause = Clause.model_validate(_load("p8_clause_amount.json"))
+    clause = Clause.model_validate(_live("p8_clause_amount.json"))
     assert not is_clause_level(clause.evidence)
     assert not evidence_ok(clause)
 
 
 def test_sample_form_evidence_is_clause_level():
-    clause = Clause.model_validate(_load("p8_clause_form.json"))
+    clause = Clause.model_validate(_live("p8_clause_form.json"))
     assert is_clause_level(clause.evidence)
     assert evidence_ok(clause)
 

@@ -7,7 +7,7 @@
 
 判定（只读文本、不调模型）：
   候选 = 落在 tables 允许的表里、且**主体字段**含 keyword 的条目
-        （condition/note/company 等；不含 refs——出处原文不参与命中）
+        （条件/备注/名称等；不含 refs——出处原文不参与命中）
   正例：没有候选 → absent；候选页码与 expect_pages 有交集 → hit；否则 → miss
   负例：没有候选 → hit（该表确实没混进来）；有候选 → violated
   多余页码不算错，单独记成 extra_pages，是排查串章、引错页的信号
@@ -23,60 +23,55 @@ QUESTIONS = Path(__file__).resolve().parent / "questions.json"
 
 ROW_RE = re.compile(r"^\s*(\d+)\.\s*(.+?)\s*(?:\[([\d,\s]+)\]|\[无页码\])\s*$")
 
-# tables.json 的键 → 题集里的旧表名。打分仍认这些名字。
-TABLE_TITLES = {
-    "feibiao": "废标对照",
-    "pingfen": "评分对照",
-    "cailiao": "材料对照",
-    "kongwei": "空位对照",
-    "shijian": "时间节点",
-    "hetong": "合同要点",
-}
+_SKIP = {"refs", "星标", "档", "分组", "判定", "性质", "页", "格式", "类型"}
 
-# 新展示块名与旧表名互通。题集写「空位对照」或「应交清单」都能对上同一批行。
-# 不把证明文件和表单互相认成对方：材料对照只加「应交清单」，空位对照也只加「应交清单」。
-TABLE_ALIASES = {
-    "废标对照": ("门槛与废标",),
-    "门槛与废标": ("废标对照",),
-    "材料对照": ("应交清单",),
-    "空位对照": ("应交清单",),
-    "应交清单": ("材料对照", "空位对照"),
-    "时间节点": ("关键时间",),
-    "关键时间": ("时间节点",),
-    "评分对照": ("评分标准",),
-    "评分标准": ("评分对照",),
-    "合同要点": ("中标后合同",),
-    "中标后合同": ("合同要点",),
-}
+
+def _iter_report(tables: dict):
+    """报告里的叶子行。(表名, 行)。门槛两组合并成「门槛与废标」。"""
+    gate = tables.get("门槛与废标") or {}
+    if isinstance(gate, dict):
+        for group in ("资格门槛", "废标检查"):
+            for row in gate.get(group) or []:
+                yield "门槛与废标", row
+    bundle = tables.get("应交清单") or {}
+    if isinstance(bundle, dict):
+        for row in bundle.get("证明文件") or []:
+            yield "证明文件", row
+        for row in bundle.get("表单") or []:
+            yield "表单", row
+    for key in ("关键时间", "评分标准", "中标后合同"):
+        items = tables.get(key) or []
+        if isinstance(items, list):
+            for row in items:
+                yield key, row
 
 
 def load_rows(path: Path):
     """读一次核对的产物：.json（结构化，优先）或 .txt（渲染后的文本）。
 
-    json 更可信：渲染会丢字段（例如评分表的 standard 不打印），文本打分就摸不到。
+    json 更可信：渲染会丢字段（例如评分表的标准不打印），文本打分就摸不到。
     """
     if path.suffix.lower() == ".json":
         data = json.loads(path.read_text(encoding="utf-8"))
         tables = data.get("tables") if isinstance(data.get("tables"), dict) else data
         rows = []
-        for key, items in tables.items():
-            title = TABLE_TITLES.get(key, key)
-            for r in items or []:
-                pages = sorted({x.get("page") for x in (r.get("refs") or []) if x.get("page")})
-                #: 负例判据只用主体描述，不看 refs。出处原文和「这行讲的对不对」无关。
-                #: 实测：一行正确的「资格审查不合格…作无效标处理」因为某条 ref
-                #: 是 p34「履约保证金：本项目不收取」就被判违规。
-                _skip = {"refs", "star", "tier", "kind", "role", "nature", "verdict"}
-                rows.append({
-                    "table": title,
-                    "text": json.dumps(r, ensure_ascii=False),
-                    "subject": " ".join(str(v) for k, v in r.items()
-                                        if k not in _skip and isinstance(v, (str, int, float))),
-                    "pages": pages,
-                    "no_page": not pages,
-                    "verdict": r.get("verdict"),
-                    "star": bool(r.get("star")),
-                })
+        for title, r in _iter_report(tables):
+            if not isinstance(r, dict):
+                continue
+            pages = list(r.get("页") or [])
+            if not pages:
+                pages = sorted({x.get("page") for x in (r.get("refs") or []) if isinstance(x, dict) and x.get("page")})
+            #: 负例判据只用主体描述，不看 refs。出处原文和「这行讲的对不对」无关。
+            rows.append({
+                "table": title,
+                "text": json.dumps(r, ensure_ascii=False),
+                "subject": " ".join(str(v) for k, v in r.items()
+                                    if k not in _SKIP and isinstance(v, (str, int, float))),
+                "pages": pages,
+                "no_page": not pages,
+                "verdict": r.get("判定"),
+                "star": bool(r.get("星标")),
+            })
         return rows
     return parse_rows(path)
 
@@ -138,12 +133,10 @@ def marker_report(rows, doc):
 def _candidates(rows, q):
     """落对表、且含关键词的候选条目。
 
-    正负例都看 `subject`（condition/note/company 等），不看整行 JSON 里的 refs：
+    正负例都看 `subject`（条件/备注/名称等），不看整行 JSON 里的 refs：
     出处原文挂在 refs 里，用整行 `text` 会正例假 hit、负例假违规。
     """
     allowed = set(q["tables"])
-    for name in list(allowed):
-        allowed.update(TABLE_ALIASES.get(name, ()))
     return [r for r in rows
             if r["table"] in allowed and q["keyword"] in (r.get("subject") or "")]
 
