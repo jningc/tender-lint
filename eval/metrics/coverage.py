@@ -16,9 +16,9 @@
 
 | 表 | 候选条款 = 含这些词的条款 |
 |---|---|
-| 废标对照 | MUST_FAIL（投标无效/否决/不予受理/取消资格…）+ 否定词（未/不得/否则） |
-| 材料对照 | 必须提供 / 应提交 / 需附 / 未提供 |
-| 时间节点 | 年月日 / 日内 / 截止 / 前 |
+| 门槛与废标 | MUST_FAIL（投标无效/否决/不予受理/取消资格…） |
+| 证明文件 | 必须提供 / 应提交 / 需附 / 未提供 |
+| 关键时间 | 年月日 / 日内 / 截止 / 前 |
 
 定义得宽 → 分母大 → 覆盖率虚低；定义得窄 → 分母小 → 覆盖率虚高。
 所以这里的数字**只适合纵向对比**（同一定义下改前 vs 改后），不适合对外宣称。
@@ -47,18 +47,15 @@ from tender.parse import parse_pdf, pdf_toc  # noqa: E402
 from tender.sections import split_sections  # noqa: E402
 from tender.tiers import MUST_FAIL  # noqa: E402
 
-#: 结果文件里的表名（英文键）。**改这里就是改分母**，纵向对比时不要跟着改。
+#: 报告里的块名。**改这里就是改分母**，纵向对比时不要跟着改。
 CANDIDATE_WORDS = {
-    # 废标：只用 MUST_FAIL（强后果词）。之前加了 否则/未按/不得/不予 当召回补充，
+    # 门槛：只用 MUST_FAIL（强后果词）。之前加了 否则/未按/不得/不予 当召回补充，
     # 结果把「采购人不得索要赠品」「否则不得享受扶持政策」「监理不得身兼两职」
     # 全算成候选——分母虚大、覆盖率虚低（38 条里有 19 条是噪声）。
-    "feibiao": MUST_FAIL,
-    "cailiao": ("必须提供", "应提交", "需附", "须提供", "未提供", "格式"),
-    "shijian": ("截止", "日内", "个工作日", "年月日", "前完成", "有效期"),
+    "门槛与废标": MUST_FAIL,
+    "证明文件": ("必须提供", "应提交", "需附", "须提供", "未提供", "格式"),
+    "关键时间": ("截止", "日内", "个工作日", "年月日", "前完成", "有效期"),
 }
-
-#: 报告里印中文名
-LABELS = {"feibiao": "废标对照", "cailiao": "材料对照", "shijian": "时间节点"}
 
 _WS = re.compile(r"[\s\u3000]+")
 
@@ -95,11 +92,23 @@ def candidates(pages: list[dict], sections: list[dict], toc: list, words: tuple[
 
 
 def table_rows(result: dict, table_name: str) -> list[dict]:
-    """结果文件里某张表的行。兼容两种结构：{tables: {...}} 和直接 {...}。"""
+    """结果文件里某块的行。门槛两组合并，证明文件从应交清单里取。"""
     inner = result.get("tables") if isinstance(result, dict) else None
     tables = inner if isinstance(inner, dict) else result
-    rows = tables.get(table_name) if isinstance(tables, dict) else None
-    return rows or []
+    if not isinstance(tables, dict):
+        return []
+    if table_name == "门槛与废标":
+        gate = tables.get("门槛与废标") or {}
+        if isinstance(gate, dict):
+            return list(gate.get("资格门槛") or []) + list(gate.get("废标检查") or [])
+        return list(gate) if isinstance(gate, list) else []
+    if table_name == "证明文件":
+        bundle = tables.get("应交清单") or {}
+        if isinstance(bundle, dict):
+            return list(bundle.get("证明文件") or [])
+        return []
+    rows = tables.get(table_name)
+    return list(rows) if isinstance(rows, list) else []
 
 
 def coverage_for(doc: str, result_path: Path) -> dict:
@@ -166,7 +175,7 @@ def main() -> int:
             print(f"\n=== {doc}  （结果取自 {rp.relative_to(ROOT)}）")
             for name, st in rep["tables"].items():
                 cov = f"{st['coverage']*100:.0f}%" if st["coverage"] is not None else "—"
-                print(f"  {LABELS.get(name, name):<8} 候选 {st['candidates']:>4} · 覆盖 {st['covered']:>3} "
+                print(f"  {name:<8} 候选 {st['candidates']:>4} · 覆盖 {st['covered']:>3} "
                       f"({cov}) · 表 {st['rows']} 行 / {st['refs']} refs")
                 for m in st["missed_samples"][:5]:
                     print(f"       漏 p{m['page']} [{m['number']}] {m['text'][:56]}")

@@ -21,7 +21,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 QUESTIONS = Path(__file__).resolve().parent / "questions.json"
 
-ROW_RE = re.compile(r"^\s*(\d+)\.\s*(.+?)\s*(?:\[([\d,\s]+)\]|\[无页码\])\s*$")
+_HEAD = re.compile(r"^【(.+?)】")
+_PAGE = re.compile(r"\s+\[p([0-9,]+)\]")
+_ARROW = re.compile(r"\s+←\s+.*$")
+# 小标题落到打分用的表名。门槛两组合并；表单/函对外叫「表单」。
+_SUB = {
+    "资格门槛": "门槛与废标",
+    "废标检查": "门槛与废标",
+    "证明文件": "证明文件",
+    "表单/函": "表单",
+}
+_BLOCK = {"门槛与废标", "关键时间", "评分标准", "中标后合同"}
 
 _SKIP = {"refs", "星标", "档", "分组", "判定", "性质", "页", "格式", "类型"}
 
@@ -80,26 +90,38 @@ VERDICTS = {"满足", "不满足", "人工看", "无须提供"}
 
 
 def parse_rows(path: Path):
-    """返回 [{table, text, pages, no_page}]，table 是 render_tables 的表标题。"""
+    """返回 [{table, text, subject, pages, no_page}]，table 是 render_report 的块名。"""
     rows, table = [], ""
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        m = re.match(r"^== (.+?) \d+ 条 ==", line.strip())
-        if m:
-            table = m.group(1)
+        head = _HEAD.match(line.strip())
+        if head:
+            name = head.group(1)
+            table = name if name in _BLOCK else ""
             continue
-        m = ROW_RE.match(line)
-        if not m:
+        title = line.strip()
+        if title in _SUB:
+            table = _SUB[title]
             continue
-        pages = [int(x) for x in re.split(r"[,\s]+", m.group(3) or "") if x.strip().isdigit()]
-        text = m.group(2)
-        head = text.split("|")[0].strip()
+        if not table or not line.startswith("    "):
+            continue
+        body = line.strip()
+        if body in ("（无）", ""):
+            continue
+        pages = []
+        found = _PAGE.search(body)
+        if found:
+            pages = [int(x) for x in found.group(1).split(",") if x.strip().isdigit()]
+            body = body[:found.start()].strip()
+        body = _ARROW.sub("", body).strip()
+        lead = body.split("|", 1)[0].strip()
+        subject = body.split("|", 1)[1].strip() if "|" in body else body
         rows.append({
             "table": table,
-            "text": text,
+            "text": body,
+            "subject": subject,
             "pages": pages,
-            "no_page": m.group(3) is None,
-            # 渲染文本里废标/材料两表的第一列就是判定值，能捞到；别的表捞不到
-            "verdict": head if head in VERDICTS else None,
+            "no_page": not pages,
+            "verdict": lead if lead in VERDICTS else None,
             "star": False,
         })
     return rows

@@ -1,8 +1,7 @@
 """抽取段：检索 + 每张表一次模型调用 → 报告行 + 条款清单（`Clause`）。
 
-阶段 2 的做法是「搬边界不搬实现」：直接调用 v1 的五个节点函数，检索参数、
-提示词、调用次数全都不动，所以输出应当与 v1 等价；只是把产物整理成契约对象，
-并把坏行（缺页/缺框/缺原文）单独记账，供比对段与校验段使用。
+直接调用 workflow 里的六个抽取函数（门槛、评分、证明文件、表单、关键时间、中标后合同）。
+检索参数和提示词仍在那些函数里。产物整理成契约对象，坏行单独记账，供比对段与校验段使用。
 
 真正的「抽/比分离」（抽取段不再出 verdict）留到下一轮单独测——那会改变输出，
 不能和拆段混在一起。
@@ -60,7 +59,7 @@ KEY_TO_TYPE = {name: name for name in ROW_TEXT_FIELDS}
 
 @dataclass
 class ExtractResult:
-    rows: dict = field(default_factory=dict)          # 六表行（v1 形状）
+    rows: dict = field(default_factory=dict)          # 六块报告行
     row_of: dict = field(default_factory=dict)        # clause_id → 原始行
     clauses: list = field(default_factory=list)       # list[Clause]
     rejects: list = field(default_factory=list)       # 进不了契约的行 + 原因

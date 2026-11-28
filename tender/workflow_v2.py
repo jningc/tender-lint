@@ -10,10 +10,9 @@ import os
 from pathlib import Path
 
 from tender.stages import compare_stage, extract_stage, parse_stage, verify_stage
-from tender.workflow import _progress_cb, attach_appendix, load_company
+from tender.workflow import _progress_cb, attach_appendix, load_company, report_core
 
 ROOT = Path(__file__).resolve().parent.parent
-TABLES = extract_stage.TABLES
 
 
 def _enforce() -> bool:
@@ -78,11 +77,7 @@ def _run(pdf_path, company_path, reuse_index: bool) -> dict:
         "company": company,
         "sections": [s.model_dump() for s in doc.sections],
         "missing": ex.missing,
-        "门槛与废标": ex.rows.get("门槛与废标") or {"资格门槛": [], "废标检查": []},
-        "应交清单": ex.rows.get("应交清单") or {"证明文件": [], "表单": []},
-        "关键时间": ex.rows.get("关键时间") or [],
-        "评分标准": ex.rows.get("评分标准") or [],
-        "中标后合同": ex.rows.get("中标后合同") or [],
+        **report_core(ex.rows),
         "dropped": ex.dropped,
         "degraded": ex.degraded,
         "index": index,

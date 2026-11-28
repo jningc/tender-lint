@@ -488,21 +488,6 @@ def _as_hit_chunk(item) -> dict:
     }
 
 
-def _relink_feibiao_rows(rows: list, pack: list) -> None:
-    """用条件回链条款；命中则用代码写的 refs 覆盖模型页码。
-
-    匹配失败时**保留**模型 refs（全扫偶发改写导致对不上原文）——
-    旧逻辑清空 refs 只会制造无页「人工看」，对门禁/定位没有好处。
-    """
-    for r in rows:
-        hit = _match_back(getattr(r, "条件", "") or "", pack)
-        if hit is None:
-            continue
-        chunk = _as_hit_chunk(hit)
-        label = chunk.get("number") or chunk.get("clause_id") or ""
-        r.refs = [_ref_from_hit(chunk, label)]
-
-
 def _dedup_feibiao(rows: list) -> list:
     """跨包去重：同一条款被两个包抽到，合并 refs。
 
@@ -630,34 +615,11 @@ def _feibiao_scan_extra(*, hint: bool = False) -> str:
     return extra
 
 
-def _feibiao_extra(company: dict, *, hint: bool = False) -> str:
-    """兼容旧调用：检索宽表仍可用；全扫已改走 `_feibiao_scan_extra`。"""
-    extra = "公司情况：\n" + yaml.safe_dump(company, allow_unicode=True)
-    extra += "\n抽出会导致投标无效或资格不合格的条件，对照公司情况给结论。"
-    extra += _feibiao_scan_extra(hint=hint)
-    return extra
-
-
 def _feibiao_retrieve_extra(company: dict) -> str:
     """检索模式短提示——不要加「抽 0 条也对」（实测会少抽）。"""
     extra = "公司情况：\n" + yaml.safe_dump(company, allow_unicode=True)
     extra += "\n抽出会导致投标无效或资格不合格的条件，对照公司情况给结论。"
     extra += "带 ★ 或 ▲ 的条款 star=true，放在列表前面。"
-    return extra
-
-
-def _feibiao_hint_pack_extra(company: dict) -> str:
-    """B3 提示包专用：点名限价/有效期/保证金/资格，允许取值结论。"""
-    extra = _feibiao_retrieve_extra(company)
-    extra += (
-        "\n本包是检索点名的高相关条款，请优先抽出："
-        "\n- 最高限价/预算及超限无效"
-        "\n- 投标有效期不足即无效"
-        "\n- 投标保证金（含「本项目不收取」——须抽成结论行）"
-        "\n- 资质/总监理工程师/任命书等资格门槛（对照公司给 verdict）"
-        "\n- 解密时限相关否决"
-        "\ncondition 照抄原文；不要编页码。"
-    )
     return extra
 
 
@@ -863,44 +825,6 @@ def node_menkan(state: CheckState) -> dict:
     from tender.tiers import fill as fill_tiers, stamp_menkan_roles
     fill_tiers(table.rows)
     stamp_menkan_roles(table.rows)
-    # #region agent log
-    try:
-        import json as _json
-        import time as _time
-        from tender.tiers import QUALIFY as _QUAL
-        _tagged = []
-        for _r in table.rows:
-            if "无后果词" not in (_r.备注 or ""):
-                continue
-            _blob = (_r.条件 or "") + " " + " ".join(
-                getattr(_x, "text", "") or "" for _x in (_r.refs or []))
-            _tagged.append({
-                "cond": (_r.条件 or "")[:48],
-                "kind": _r.kind,
-                "tier": _r.tier,
-                "qualify": [w for w in _QUAL if w in _blob],
-            })
-        with open("/Users/ning/Desktop/tender-lint/.cursor/debug-e98fce.log", "a", encoding="utf-8") as _f:
-            _f.write(_json.dumps({
-                "sessionId": "e98fce",
-                "hypothesisId": "A-B",
-                "location": "workflow.py:node_menkan",
-                "message": "无后果词行仍在废标表，并已按 kind 分组",
-                "data": {
-                    "tagged": len(_tagged),
-                    "table_rows": len(table.rows),
-                    "marked_then_kept": len(no_conseq),
-                    "kinds": {
-                        "资格门槛": sum(1 for x in _tagged if x["kind"] == "资格门槛"),
-                        "无效情形": sum(1 for x in _tagged if x["kind"] == "无效情形"),
-                    },
-                    "samples": _tagged[:12],
-                },
-                "timestamp": int(_time.time() * 1000),
-            }, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
-    # #endregion
     already_star = {ref.page for row in table.rows if row.star for ref in row.refs}
     for h in all_chunks:
         if _STAR_RE.search(h.get("text") or "") and h.get("page") not in already_star:
@@ -1787,11 +1711,7 @@ def _run_check(pdf_path, company_path, reuse_index: bool = False) -> dict:
         "company": company,
         "sections": sections,
         "missing": out.get("missing") or [],
-        "门槛与废标": out.get("门槛与废标") or {"资格门槛": [], "废标检查": []},
-        "评分标准": out.get("评分标准") or [],
-        "应交清单": out.get("应交清单") or {"证明文件": [], "表单": []},
-        "关键时间": out.get("关键时间") or [],
-        "中标后合同": out.get("中标后合同") or [],
+        **report_core(out),
         "dropped": out.get("dropped") or {},
         "degraded": out.get("degraded") or {},
         "index": index,
@@ -1801,13 +1721,16 @@ def _run_check(pdf_path, company_path, reuse_index: bool = False) -> dict:
     }
 
 
-def _pages(row) -> str:
-    """把 refs 的页码拼成 `[p4,17]`；没有就空。"""
-    pages = [r.get("page") for r in (row.get("refs") or []) if r.get("page")]
-    if not pages:
-        return ""
-    uniq = sorted(set(pages))
-    return "  [p" + ",".join(str(x) for x in uniq) + "]"
+def report_core(source: dict) -> dict:
+    """六块报告。缺的键补空结构，已有的块原样留下。"""
+    shell = {
+        "门槛与废标": {"资格门槛": [], "废标检查": []},
+        "应交清单": {"证明文件": [], "表单": []},
+        "关键时间": [],
+        "评分标准": [],
+        "中标后合同": [],
+    }
+    return {key: (source or {}).get(key) or empty for key, empty in shell.items()}
 
 
 def _cut(s, n: int = 64) -> str:

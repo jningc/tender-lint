@@ -1,11 +1,11 @@
-"""时间节点全扫：正则找原文里所有「日期/时间 + 时间语境」，跟表里抽到的对比。
+"""关键时间全扫：正则找原文里所有「日期/时间 + 时间语境」，跟表里抽到的对比。
 
 为什么先做这张表：答案是可枚举的字面形态（`2026年8月18日`、`09:00`），
 正则找到的就是原文里真有的，**不涉及任何模型判断**。用它来量化
 「检索路径漏了多少」，最便宜也最硬。
 
 用法:
-  python eval/metrics/time_scan.py                  # 三份都扫，对比 04_check.txt 里的时间节点表
+  python eval/metrics/time_scan.py                  # 三份都扫，对比 04_check.txt 里的关键时间
   python eval/metrics/time_scan.py --detail         # 逐条列出
 """
 
@@ -66,16 +66,16 @@ def scan(doc: str) -> list[dict]:
 
 
 def table_pages(doc: str) -> set[int]:
-    """现有时间节点表里出现的页码（从 04_check.txt 的 `[4,6]` 里取）。"""
+    """关键时间里出现的页码（从 04_check.txt 的 `[p4,6]` 里取）。"""
     path = ROOT / "data" / "step_output" / doc / "04_check.txt"
     if not path.is_file():
         return set()
     text = path.read_text(encoding="utf-8")
-    m = re.search(r"== 时间节点[^\n]*\n(.*?)(?=\n== |\Z)", text, re.S)
+    m = re.search(r"【关键时间】[^\n]*\n(.*?)(?=\n【|\Z)", text, re.S)
     if not m:
         return set()
     pages: set[int] = set()
-    for pm in re.finditer(r"\[([\d,\s]+)\]", m.group(1)):
+    for pm in re.finditer(r"\[p([\d,]+)\]", m.group(1)):
         pages.update(int(x) for x in pm.group(1).split(",") if x.strip())
     return pages
 
