@@ -1,0 +1,119 @@
+{
+  "engine": "v2",
+  "repeats": 1,
+  "at": "20261126-181239",
+  "questions": "eval/questions_feibiao_L1.json",
+  "duration_s": 91.5,
+  "docs": [
+    {
+      "doc": "beijing_road",
+      "runs": 1,
+      "questions": {
+        "L1-bj-bond": "hit",
+        "L1-bj-director": "hit",
+        "L1-bj-qual": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 3,
+        "total": 3
+      },
+      "positive_stable": {
+        "hit": 3,
+        "total": 3
+      },
+      "negative": {
+        "hit": 0,
+        "total": 0
+      },
+      "negative_stable": {
+        "hit": 0,
+        "total": 0
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 2,
+        "covered_pages_median": 1,
+        "star_rows_median": 1
+      },
+      "rows_median": 106
+    },
+    {
+      "doc": "chongzuo_green",
+      "runs": 1,
+      "questions": {
+        "L1-cz-bond": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 1,
+        "total": 1
+      },
+      "positive_stable": {
+        "hit": 1,
+        "total": 1
+      },
+      "negative": {
+        "hit": 0,
+        "total": 0
+      },
+      "negative_stable": {
+        "hit": 0,
+        "total": 0
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 30,
+        "covered_pages_median": 1,
+        "star_rows_median": 1
+      },
+      "rows_median": 175
+    },
+    {
+      "doc": "wenling_video",
+      "runs": 1,
+      "questions": {
+        "L1-wl-bond": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 1,
+        "total": 1
+      },
+      "positive_stable": {
+        "hit": 1,
+        "total": 1
+      },
+      "negative": {
+        "hit": 0,
+        "total": 0
+      },
+      "negative_stable": {
+        "hit": 0,
+        "total": 0
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 10,
+        "covered_pages_median": 0,
+        "star_rows_median": 1
+      },
+      "rows_median": 150
+    }
+  ],
+  "totals": {
+    "pos_hit": 5,
+    "pos_total": 5,
+    "pos_stable_hit": 5,
+    "pos_stable_total": 5,
+    "neg_hit": 0,
+    "neg_total": 0,
+    "neg_stable_hit": 0,
+    "neg_stable_total": 0,
+    "violated": 0,
+    "flaky": 0
+  },
+  "markers": {
+    "covered_pages": 2
+  }
+}

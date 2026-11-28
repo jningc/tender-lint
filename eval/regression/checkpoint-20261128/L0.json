@@ -1,0 +1,130 @@
+{
+  "engine": "v2",
+  "repeats": 1,
+  "at": "20261126-182750",
+  "questions": "eval/questions_feibiao_L0.json",
+  "duration_s": 92.3,
+  "docs": [
+    {
+      "doc": "beijing_road",
+      "runs": 1,
+      "questions": {
+        "L0-bj-bond-amt": "hit",
+        "L0-bj-cap-value": "hit",
+        "L0-bj-cap-void": "hit",
+        "L0-bj-decrypt": "hit",
+        "L0-bj-director-gate": "hit",
+        "L0-bj-neg-perf-bond": "hit",
+        "L0-bj-qual": "hit",
+        "L0-bj-validity": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 7,
+        "total": 7
+      },
+      "positive_stable": {
+        "hit": 7,
+        "total": 7
+      },
+      "negative": {
+        "hit": 1,
+        "total": 1
+      },
+      "negative_stable": {
+        "hit": 1,
+        "total": 1
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 2,
+        "covered_pages_median": 1,
+        "star_rows_median": 1
+      },
+      "rows_median": 108
+    },
+    {
+      "doc": "chongzuo_green",
+      "runs": 1,
+      "questions": {
+        "L0-cz-bond-free": "hit",
+        "L0-cz-cap": "hit",
+        "L0-cz-neg-perf-bond": "hit",
+        "L0-cz-validity": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 3,
+        "total": 3
+      },
+      "positive_stable": {
+        "hit": 3,
+        "total": 3
+      },
+      "negative": {
+        "hit": 1,
+        "total": 1
+      },
+      "negative_stable": {
+        "hit": 1,
+        "total": 1
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 30,
+        "covered_pages_median": 1,
+        "star_rows_median": 1
+      },
+      "rows_median": 174
+    },
+    {
+      "doc": "wenling_video",
+      "runs": 1,
+      "questions": {
+        "L0-wl-bond-free": "hit",
+        "L0-wl-budget": "hit",
+        "L0-wl-neg-perf-bond": "hit",
+        "L0-wl-validity": "hit"
+      },
+      "flaky": [],
+      "positive": {
+        "hit": 3,
+        "total": 3
+      },
+      "positive_stable": {
+        "hit": 3,
+        "total": 3
+      },
+      "negative": {
+        "hit": 1,
+        "total": 1
+      },
+      "negative_stable": {
+        "hit": 1,
+        "total": 1
+      },
+      "violated": 0,
+      "markers": {
+        "markers_total": 10,
+        "covered_pages_median": 0,
+        "star_rows_median": 1
+      },
+      "rows_median": 132
+    }
+  ],
+  "totals": {
+    "pos_hit": 13,
+    "pos_total": 13,
+    "pos_stable_hit": 13,
+    "pos_stable_total": 13,
+    "neg_hit": 3,
+    "neg_total": 3,
+    "neg_stable_hit": 3,
+    "neg_stable_total": 3,
+    "violated": 0,
+    "flaky": 0
+  },
+  "markers": {
+    "covered_pages": 2
+  }
+}
