@@ -1,5 +1,6 @@
 # 输出形态字段锁。与 输出形态重构-示范.html 同一份虚构数据。
-# 装配结果 tender/report_assemble.py 使用这里的键名。
+# 【已过时路径】曾写「装配结果 tender/report_assemble.py 使用这里的键名」——该模块未落地；
+# 现行报告键名由 workflow 节点直接写出，键名仍大致与本文件一致，可作回顾样例。
 
 样本: beijing_road
 公司: 示例监理有限公司
