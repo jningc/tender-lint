@@ -2,6 +2,7 @@
 
 默认 v2。写错的值回退 v2，不抛异常——别让一个笔误把整条链路带崩。
 切换方式两处：环境变量 `TENDER_ENGINE`，或命令行 `main.py check --engine v1`。
+v1 保留作行为对照，不是主路径；界面用 `main.py web`，不是 Streamlit。
 """
 
 import os

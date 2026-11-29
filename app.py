@@ -1,5 +1,10 @@
 """
-招标文件核对界面：左表右页图，解析文本为第二档。
+【已过时入口 · 遗留】Streamlit 核对界面。日常请用：
+
+  python main.py web
+
+（Starlette + static/index.html）。本文件保留作早期 UI 对照，逻辑不删。
+左表右页图，解析文本为第二档。
 """
 
 from io import BytesIO

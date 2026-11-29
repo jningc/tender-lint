@@ -3,6 +3,7 @@
 
 检索范围写死在节点里，模型不能改去搜哪一章。
 节点直接写出页面用的行，不再经过一层装配。
+（曾规划 tender/report_assemble.py；未落地，装配逻辑在本文件各 node_* / *_public。）
 """
 
 import os
