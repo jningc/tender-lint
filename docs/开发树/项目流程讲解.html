@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>tender-lint · 项目流程讲解</title>
+  <style>
+    :root {
+      --ink: #1a1f1c;
+      --muted: #5c6560;
+      --line: #d5dbd6;
+      --paper: #f7f5f0;
+      --panel: #ffffff;
+      --accent: #0e4d4a;
+      --accent-soft: #e8efe9;
+      --problem: #8a2f28;
+      --research: #1f4b7a;
+      --decide: #0e4d4a;
+      --reflect: #6b4f1d;
+      --warn: #a33b2c;
+      --mono: "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+      --sans: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Helvetica Neue", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(1100px 480px at 8% -8%, #e4eee8 0%, transparent 55%),
+        radial-gradient(800px 380px at 100% 0%, #ebe6dc 0%, transparent 48%),
+        var(--paper);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2.2rem 1.2rem 4.5rem;
+    }
+
+    header.hero {
+      margin-bottom: 1.6rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 650;
+      margin: 0 0 0.4rem;
+    }
+    h1 {
+      font-size: clamp(1.55rem, 3.2vw, 1.95rem);
+      margin: 0 0 0.5rem;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .lead {
+      margin: 0;
+      max-width: 38rem;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+    .lead strong { color: var(--ink); font-weight: 650; }
+
+    nav.toc {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      padding: 0.55rem 0;
+      margin: 0 0 1.6rem;
+      background: color-mix(in srgb, var(--paper) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    nav.toc a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.78rem;
+      padding: 0.26rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+    nav.toc a:hover {
+      color: var(--ink);
+      border-color: var(--line);
+      background: var(--panel);
+    }
+
+    section { margin: 0 0 2.4rem; }
+    h2 {
+      font-size: 1.15rem;
+      margin: 0 0 0.45rem;
+      letter-spacing: -0.01em;
+    }
+    .sub {
+      margin: 0 0 1rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    /* 定位条 */
+    .pitch {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 0.7rem;
+    }
+    @media (max-width: 700px) {
+      .pitch { grid-template-columns: 1fr; }
+    }
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+    .box h3 { margin: 0 0 0.35rem; font-size: 0.92rem; }
+    .box ul {
+      margin: 0;
+      padding-left: 1.05rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .box li { margin: 0.18rem 0; }
+    .box.do { border-left: 3px solid var(--accent); }
+    .box.dont { border-left: 3px solid var(--warn); }
+
+    .now-line {
+      margin-top: 0.75rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+      border-left: 2px solid var(--accent);
+      padding-left: 0.7rem;
+    }
+    .now-line code {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink);
+    }
+
+    /* 主故事导航 */
+    .story-nav {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
+      margin-bottom: 1.1rem;
+    }
+    @media (max-width: 700px) {
+      .story-nav { grid-template-columns: 1fr 1fr; }
+    }
+    .story-nav a {
+      text-decoration: none;
+      color: var(--ink);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.55rem 0.65rem;
+      font-size: 0.8rem;
+      line-height: 1.35;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .story-nav a:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .story-nav .n {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 0.15rem;
+    }
+
+    /* 故事卡 */
+    .story {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.05rem 1.05rem 1.15rem;
+      margin: 0 0 1rem;
+      scroll-margin-top: 3.2rem;
+    }
+    .story-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.4rem 0.7rem;
+      margin-bottom: 0.85rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .story-head .n {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .story-head h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      flex: 1 1 12rem;
+    }
+    .story-head .hook {
+      width: 100%;
+      margin: 0.15rem 0 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .quad {
+      display: grid;
+      gap: 0.55rem;
+    }
+    .cell {
+      border-radius: 8px;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--line);
+    }
+    .cell .lab {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.3rem;
+    }
+    .cell p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+    .cell p + p { margin-top: 0.35rem; }
+    .cell.problem {
+      background: #faf3f2;
+      border-color: #e5c4c0;
+    }
+    .cell.problem .lab { color: var(--problem); }
+    .cell.research {
+      background: #f2f5f9;
+      border-color: #c5d0e0;
+    }
+    .cell.research .lab { color: var(--research); }
+    .cell.decide {
+      background: var(--accent-soft);
+      border-color: #b7d0cb;
+    }
+    .cell.decide .lab { color: var(--decide); }
+    .cell.reflect {
+      background: #f7f1e6;
+      border-color: #ddccaa;
+    }
+    .cell.reflect .lab { color: var(--reflect); }
+
+    /* 一句话总览 */
+    .takeaways {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.45rem;
+    }
+    .takeaways li {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.9rem;
+    }
+    .takeaways li strong {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      margin-bottom: 0.2rem;
+      font-weight: 700;
+    }
+
+    /* 附录时间线压扁 */
+    .appendix details {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.7rem 0.9rem;
+    }
+    .appendix summary {
+      cursor: pointer;
+      font-weight: 650;
+      font-size: 0.92rem;
+    }
+    .appendix .mini {
+      margin: 0.7rem 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: 0.84rem;
+      color: var(--muted);
+      display: grid;
+      gap: 0.45rem;
+    }
+    .appendix .mini li {
+      padding-left: 0.7rem;
+      border-left: 2px solid var(--line);
+    }
+    .appendix .mini b { color: var(--ink); font-weight: 650; }
+
+    footer {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    footer code {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+    }
+
+    @media print {
+      body { background: white; }
+      nav.toc { display: none; }
+      .story { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <p class="brand">tender-lint · 面试讲解备用</p>
+      <h1>问题、调研、决策、反思</h1>
+      <p class="lead">
+        本页<strong>不以时间线当主角</strong>。重点是六段「卡住了什么 → 查了什么 → 拍了什么板 → 事后怎么看」。
+        流水账细节在 Markdown；这里只留能讲清楚的故事。
+      </p>
+    </header>
+
+    <nav class="toc" aria-label="章节">
+      <a href="#pitch">定位</a>
+      <a href="#stories">六段主故事</a>
+      <a href="#takeaways">带走的结论</a>
+      <a href="#appendix">时间线附录</a>
+    </nav>
+
+    <section id="pitch">
+      <h2>先定边界（30 秒）</h2>
+      <p class="sub">没有边界，后面的技术选择都像堆功能。</p>
+      <div class="pitch">
+        <div class="box do">
+          <h3>做什么</h3>
+          <ul>
+            <li>投标前把招标文件体检一遍</li>
+            <li>挑废标 / 丢分 / 缺材料，尽量标到页码</li>
+            <li>用 company.yaml 对照「缺什么」</li>
+          </ul>
+        </div>
+        <div class="box dont">
+          <h3>不做什么</h3>
+          <ul>
+            <li>不生成整本标书、不判能不能中标</li>
+            <li>主路径不是聊天 Agent</li>
+            <li>没页码就标「人工看」，不猜</li>
+          </ul>
+        </div>
+      </div>
+      <p class="now-line">
+        现行形态：引擎 <code>v2</code>（解析 → 抽取 → 比对 → 校验）+ 旁路 <code>ask_box</code>；
+        取数分流（前附表直读 / 时间正则 / 废标材料可全扫）。入口 <code>python main.py check|web</code>。
+      </p>
+    </section>
+
+    <section id="stories">
+      <h2>六段主故事</h2>
+      <p class="sub">面试按 1→6 讲即可；每段固定四格，避免滑回「我做了 A 又做了 B」。</p>
+
+      <div class="story-nav" aria-label="故事目录">
+        <a href="#s1"><span class="n">01</span>同词异义：为何切章</a>
+        <a href="#s2"><span class="n">02</span>错在哪一段：四段拆开</a>
+        <a href="#s3"><span class="n">03</span>结构先行：地基没稳不调参</a>
+        <a href="#s4"><span class="n">04</span>找不到 vs 没有：取数分流</a>
+        <a href="#s5"><span class="n">05</span>分数会漂：尺子怎么钉</a>
+        <a href="#s6"><span class="n">06</span>试过再拿掉：诚实工程</a>
+      </div>
+
+      <article class="story" id="s1">
+        <div class="story-head">
+          <span class="n">故事 01</span>
+          <h3>同词异义：为何必须先切章</h3>
+          <p class="hook">产品从「通用 RAG / 制度影响面」转到招标体检时的第一刀。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>一百多页里「保证金」在须知、评分、合同都会出现。整份一起检索，系统分不清投标保证金和履约保证金——负例会脏，正例也会串章。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>对照公开招标 PDF：履约保证金常在格式/合同模板里；真正决定「交不交投标保证金」的条款多在须知与资格相关章。</p>
+            <p>前身项目里已经尝到：检索命中 ≠ 业务语义对；需要能分层定位「错在检索还是错在结论」。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>先判章、只在该章检索；固定四步工作流（抽表 → 对照公司 → 页码），模型只做分类/抽字段/下结论。</p>
+            <p>产品边界用 lint 说清：检查，不代写。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>这一刀定了主路径气质：不是「再做一个更好的聊天检索」，而是「带页码的结构化体检」。</p>
+            <p>后来负例违规、format 章要不要扩 range，都还能回到这个判断上讲。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="story" id="s2">
+        <div class="story-head">
+          <span class="n">故事 02</span>
+          <h3>错在哪一段：把流水线拆开</h3>
+          <p class="hook">五节点搅在一起时，门禁红了只能猜。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>解析、抽取、比对、校验糊成一团时：页码错、字段空、判定飘，看起来都是「模型不行」。无法做「一次只改一个变量」的实验。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>先写段间契约（ParsedDoc / Clause / Finding / Verified），用量转化率看卡在哪——早期被拒几乎全是缺坐标等证据问题，不是提示词措辞。</p>
+            <p>拆 v2 时刻意冻结提示词、top-k、★ 全章扫，验收标准是输出与 v1 对齐（当时门禁持平）。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>默认引擎走四段；段间只传结构化模型。本体只管「判定必须带得住证据」，不做 GraphRAG 多跳。</p>
+            <p>三种表示分工：报告块（结论）、按章检索（原文在哪）、本体（约束）。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>拆段的收益主要是<strong>可诊断</strong>，不是立刻涨分。面试若只讲「我们上了 pipeline」，没讲「为了对齐与定位」，会显得空。</p>
+            <p>后来去掉装配层，也是同一种纪律：少一层翻译，少一个「不知道错在哪」的地方。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="story" id="s3">
+        <div class="story-head">
+          <span class="n">故事 03</span>
+          <h3>结构先行：地基没稳不调检索</h3>
+          <p class="hook">排期上最反直觉、但后面最省时间的决定。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>评分表被当普通段落时，分项分和合计分搅在一起。北京标准文本把「资格审查与评标办法」合成一章，旧逻辑会让 qualify 整章消失。结构一变，k / query / 融合全要重调——门禁白跑。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>对照政府采购标准文本与兵团示范文本：发现「一章多类型」「两套评标同名第五章」等变体。</p>
+            <p>条款模式早期分数低于段落模式（约 13/18 vs 16/18）——说明<strong>切细了不等于立刻更好</strong>，要等检索与素材预算跟上。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>顺序钉死：结构收口 → 接检索 → 内容层 → 评测。做条款树、表格跨页合并、章节多类型分库，再切默认 chunk=clause。</p>
+            <p>层级后来改为「编号族 + 栈」，因为按编号形式写死深度会把「1.」和「一、」判成同级。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>「结构先行」不是美感，是实验可控性。没有稳定单元，任何召回实验都不可复现。</p>
+            <p>证据口径也反思过一轮：bbox 作主定位成本高、跨样本不稳，最终改为页码 + 条款编号。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="story" id="s4">
+        <div class="story-head">
+          <span class="n">故事 04</span>
+          <h3>「找不到」还是「没有」：取数必须分流</h3>
+          <p class="hook">输出形态倒逼出来的架构判断，也是最容易讲深的一段。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>输出若要写「原文未写明」，用 top-k 检索取数在语义上做不到：你永远分不清是文件没写，还是系统没捞到。把抽取失败写成「未写明」，等于把系统错伪装成文件错。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>时间节点：正则全扫 vs 表内条目——北京曾出现表 9 条、正则 23 处，其中有真漏检。</p>
+            <p>废标：扩章到 score/demand、统一 k；format 刻意不扩（模板履约保证金污染负例）。MapReduce / 全扫方案对比后，默认落在 B2（全扫 + 回链 + 提示），B3 未优于 B2。</p>
+            <p>覆盖率：旧「pack 覆盖=100%」只证明喂过模型，不证明抽全——尺子本身在说谎。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>按形态分流：前附表键值表直读（65 条零模型）；时间可正则；废标/材料可全扫回链；长文才检索。</p>
+            <p>轻量主线：论点讲满，实现只做切片（保证金事项卡演示「半穷尽≠检索」）；条件句化 / 短条款矩阵全过冻结。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>这是「RAG 岗」叙事里最容易踩空的地方：不是融合算法越新越好，而是<strong>什么时候不该用 top-k 承诺清单覆盖</strong>。</p>
+            <p>RRF 修了合并键与重排两个真 bug，但关键词 query 上门禁未抬分——方法留下，默认仍按页拼素材喂模型。诚实讲比硬吹分更有说服力。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="story" id="s5">
+        <div class="story-head">
+          <span class="n">故事 05</span>
+          <h3>分数会漂：尺子怎么钉死</h3>
+          <p class="hook">没有可靠评测，所有「改进」都只是感觉。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>同一 PDF、temperature=0，单次跑分仍会漂（大约 13–15）。负例若拿整行含 refs 去匹配关键词，追引用碰到「不收取履约保证金」会把正确废标行判违规。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>题集从种子页码对账做起；门禁改为 3 次多数、稳定题判红、flaky 单列。</p>
+            <p>废标题拆 L0（原料有没有抽到）与 L1（verdict）——一把尺量两层会出现假命中。</p>
+            <p>verify 侧补数值归一（8000 / 0.8万 / 捌仟）与串表扫描，专门打「看起来像抽到了、证据链却断」的洞。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>工程上：回归门禁 + 基线对比 + LLM 并发闸。判据上：负例看主体字段，正例仍看整行（关键词可能只在引用原文）。</p>
+            <p>ask_box 评测要求「答案对 + trace 里出现必需工具」，区分蒙对和真查了。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>评测不是附属品，是架构的一部分。尺子说假话时，你会「优化」到错误方向（例如用 pack 覆盖自欺）。</p>
+            <p>段落模式那条「≥16/18 否则回退」后来作废——那是旧单元上的验收线，不能拿来绑架新结构。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="story" id="s6">
+        <div class="story-head">
+          <span class="n">故事 06</span>
+          <h3>试过再拿掉：什么叫诚实工程</h3>
+          <p class="hook">面试最怕只报喜；这段专门准备被追问。</p>
+        </div>
+        <div class="quad">
+          <div class="cell problem">
+            <div class="lab">问题</div>
+            <p>术语同义、混合检索、对外装配层……每项单独看都「应该做」。不做完显得不完整；做完却可能掉分或加复杂度。</p>
+          </div>
+          <div class="cell research">
+            <div class="lab">调研</div>
+            <p>术语注入检索：试过后大约掉到 12/18；向量路扩展也带来违规上升 → 默认关。</p>
+            <p>report_assemble：对齐输出形态示范 yaml，前端能切新块名；但多一层「旧六表→中文六块」翻译，排障成本上去。</p>
+            <p>去掉装配前先留跑分快照，确认不是「清代码清掉分数」。</p>
+          </div>
+          <div class="cell decide">
+            <div class="lab">决策</div>
+            <p>术语表与归一留下，注入检索不默认开。抽取节点直接写对外六块，装配层不落地。</p>
+            <p>B4 重聚合（条件句化、事项矩阵全过）论点保留、实现冻结——应聘阶段全做满是负担。</p>
+          </div>
+          <div class="cell reflect">
+            <div class="lab">反思</div>
+            <p>项目成熟度不表现在「开过多少开关」，而表现在<strong>知道哪些开关不该默认开</strong>，以及能用门禁证明。</p>
+            <p>对面试官：设计过、测过、回滚过，比「计划里还有一张大图」更像真实交付。</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section id="takeaways">
+      <h2>带走的结论（收束用）</h2>
+      <p class="sub">讲完六段后，用这五句收口；比再翻功能列表更有重点。</p>
+      <ul class="takeaways">
+        <li>
+          <strong>产品</strong>
+          lint 式体检：有页码的结构化结论，不是写标书，也不是开放域问答。
+        </li>
+        <li>
+          <strong>结构</strong>
+          章 / 条款 / 表没定，检索参数没有意义；多类型章与表格结构是实打实的召回前提。
+        </li>
+        <li>
+          <strong>取数</strong>
+          覆盖要可证明：直读 / 正则 / 全扫 / 检索分流；top-k 不能支撑「未写明」。
+        </li>
+        <li>
+          <strong>工程</strong>
+          四段为了可诊断；门禁为了抗漂移；L0/L1 为了不拿一把尺量两层。
+        </li>
+        <li>
+          <strong>态度</strong>
+          注入检索、装配层、RRF 默认排序都试过；留下有效的，关掉伤分的，冻结讲得清但做不完的。
+        </li>
+      </ul>
+    </section>
+
+    <section id="appendix" class="appendix">
+      <h2>附录：时间序（需要时才展开）</h2>
+      <p class="sub">防止被问「你是按什么顺序做的」。默认折叠，避免冲淡主故事。</p>
+      <details>
+        <summary>S0 → S6 一句话版</summary>
+        <ul class="mini">
+          <li><b>S0</b> 通用 RAG + 制度影响面 → 归档，主线改招标体检</li>
+          <li><b>S1</b> 切章检索 MVP + tender-lint 定名 + 页码对账题</li>
+          <li><b>S2</b> 契约四段 v2 + 本体约束 + 门禁三次多数 + verify</li>
+          <li><b>S3</b> 条款树 / 表格 / 多类型章；默认 clause；C2 注入回滚</li>
+          <li><b>S4</b> 输出倒推；前附表直读；废标扩 range；编号族+栈；证据改页码+条款号</li>
+          <li><b>S5</b> 废标双模式 B2；L0/L1；覆盖率重定义；负例看 subject</li>
+          <li><b>S6</b> 去掉装配层，抽取直出六块；文档对齐现行路径</li>
+        </ul>
+      </details>
+    </section>
+
+    <footer>
+      源稿（含完整叶子）：<code>docs/开发树/项目开发树 copy.md</code>
+      · 运行时：<code>docs/四段流水线.md</code>
+      · 默认实验叶：<code>docs/开发树/实验方案叶子.md</code>
+    </footer>
+  </div>
+</body>
+</html>

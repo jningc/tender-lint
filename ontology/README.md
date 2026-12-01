@@ -2,6 +2,8 @@
 
 把「招标文件里可核对的东西」建模成类与属性，让抽取结果落在同一个结构上，评测时比对实例而不是自由文本。
 
+**运行时**：核对流水线**不读** TTL；会读 `terms.yaml`（`tender/terms.py` 同义归一）。TTL 由 `consistency.py` / pytest 与 `contracts.py` 对齐。
+
 **现状**：23 个类、12 个对象属性、12 个数据属性、24 条实例（取自 `sample/beijing_road.pdf`，页码逐条核过）。OWL 2 / Turtle，无推理机依赖。
 
 v0.2 修的六处（都是和 `tender/contracts.py` 对不上的地方，由 `consistency.py` 扫出来）：
@@ -22,13 +24,13 @@ instances.ttl   实例：一个项目、一个包、保证金、时间节点、�
 
 ## 为什么要有它
 
-`tender/tables.py` 里六张表是**输出格式**，本体是**语义**。两者不重复：
+`tender/tables.py` 里各块行模型是**输出格式**，本体是**语义**。两者不重复：
 
-| 表里的字段 | 本体里是什么 |
+| 表里的字段（现行） | 本体里是什么 |
 |---|---|
-| `FeibiaoRow.condition` | `tl:DisqualificationCondition` 实例 |
+| `MenkanRow.条件`（旧文档曾写 `FeibiaoRow.condition`） | `tl:DisqualificationCondition` 实例 |
 | `Ref(page=17)` | `tl:PageReference` 实例 + `tl:pageNumber` |
-| `verdict="人工看"` | `tl:Verdict` 实例，`hasEvidence` 为空 |
+| `判定="人工看"` | `tl:Verdict` 实例，`hasEvidence` 为空 |
 
 好处是判定可校验：一条 `tl:Verdict` 若没有 `hasEvidence`，或证据里的 `PageReference` 没页码，按规则就该降级成「人工看」。这条约束写在类注释里，将来可以用 SHACL 自动查。
 
